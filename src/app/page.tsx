@@ -14,12 +14,19 @@ export default async function Home() {
         Entropy Core
       </h1>
       <p className="max-w-sm text-sm text-text-secondary">
-        Step 2 complete: signed in as{' '}
+        Step 3: signed in as{' '}
         <span className="text-text-primary">
           {user?.primaryEmailAddress?.emailAddress ?? user?.username ?? 'you'}
         </span>
-        . Database and the chat UI land in the next steps.
+        . Tap below to confirm the database connects and your user record
+        exists.
       </p>
+      <a
+        href="/api/db-check"
+        className="rounded-pill bg-accent px-4 py-2 text-sm font-medium text-accent-fg"
+      >
+        Run DB check
+      </a>
       <UserButton afterSignOutUrl="/sign-in" />
     </main>
   );

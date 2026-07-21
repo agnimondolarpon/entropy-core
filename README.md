@@ -7,10 +7,11 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 2 — authentication.**
-Clerk is wired in: every route except `/sign-in` and `/sign-up` requires
-a signed-in user (enforced in `middleware.ts`). Database and the chat UI
-land in Steps 3+.
+**Current stage: Step 3 — database.**
+MongoDB is wired in via Mongoose. Four models exist: `User` (linked to
+Clerk via `clerkId`), `Project`, `Chat`, and `Message`. Visit
+`/api/db-check` while signed in to confirm the connection and create
+your first `User` document. The chat UI itself lands in Step 4+.
 
 ## Setup (Termux or any local machine)
 
@@ -47,6 +48,32 @@ a menu with a working sign-out option.
 4. On Vercel, add the same two keys (plus the four routing ones) under
    **Environment Variables** before deploying — a missing
    `CLERK_SECRET_KEY` will make every route 500 in production.
+
+### MongoDB setup
+
+1. In MongoDB Atlas, grab your connection string from **Connect →
+   Drivers**. It looks like:
+   ```
+   mongodb+srv://<user>:<password>@<cluster-host>/<dbname>?retryWrites=true&w=majority
+   ```
+2. Put the full string (with your real password swapped in) in
+   `.env.local`:
+   ```
+   MONGODB_URI=mongodb+srv://...
+   ```
+3. Make sure **Network Access** in Atlas allows connections from
+   anywhere (`0.0.0.0/0`) — Vercel doesn't have a fixed IP, so this is
+   the standard setup for serverless hosting. Security relies on the
+   username/password staying secret, not on IP restriction.
+4. Visit `/api/db-check` after signing in. A successful response looks
+   like:
+   ```json
+   { "status": "connected", "user": { "id": "...", "clerkId": "...", ... } }
+   ```
+   If you get a 500 instead, double-check `MONGODB_URI` is set and the
+   password in it doesn't contain unescaped special characters (`@`,
+   `:`, `/`, `#`, `%` need to be percent-encoded if present).
+5. On Vercel, add `MONGODB_URI` under **Environment Variables** too.
 
 ## Deploying to Vercel
 
