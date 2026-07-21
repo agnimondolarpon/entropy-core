@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --accent: #e8935a; /* Signal Amber — spec's default accent */
+    --accent-fg: #1a1207;
+  }
+
+  * {
+    @apply border-base-border;
+  }
+
+  html,
+  body {
+    @apply bg-base-bg text-text-primary;
+    height: 100%;
+  }
+
+  body {
+    @apply font-sans antialiased;
+  }
+
+  /* Visible keyboard focus everywhere — quality floor, not optional */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Hide scrollbar for the Recents list / horizontal scrollers while
+     keeping the element scrollable — used sparingly, only where the
+     spec calls for a clean list with "no icons, generous line spacing". */
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
