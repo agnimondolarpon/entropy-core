@@ -9,10 +9,10 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "next": "14.2.15",
+    "next": "15.5.18",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "@clerk/nextjs": "^5.7.5",
+    "@clerk/nextjs": "^6.9.6",
     "@clerk/themes": "^2.2.5",
     "mongoose": "^8.7.0",
     "mammoth": "^1.8.0",
@@ -29,7 +29,7 @@
     "tailwindcss": "^3.4.13",
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.1",
-    "eslint-config-next": "14.2.15"
+    "eslint-config-next": "15.5.18"
   },
   "engines": {
     "node": ">=18.18.0"
