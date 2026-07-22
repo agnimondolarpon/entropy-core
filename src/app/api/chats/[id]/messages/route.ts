@@ -1,0 +1,49 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
+import { connectDB } from '@/lib/db';
+import { User } from '@/models/User';
+import { Chat } from '@/models/Chat';
+import { Message } from '@/models/Message';
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { userId: clerkId } = await auth();
+  if (!clerkId) {
+    return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  }
+
+  const { id } = await params;
+  await connectDB();
+
+  const user = await User.findOne({ clerkId });
+  if (!user) {
+    return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
+  }
+
+  // Ownership check by query, same pattern as the other chat routes —
+  // a chat ID alone isn't proof of access.
+  const chat = await Chat.findOne({ _id: id, userId: user._id });
+  if (!chat) {
+    return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
+  }
+
+  const messages = await Message.find({ chatId: chat._id })
+    .sort({ createdAt: 1 })
+    .lean();
+
+  return NextResponse.json({
+    chat: {
+      id: chat._id.toString(),
+      title: chat.title,
+      starred: chat.starred,
+      shared: Boolean(chat.shareId),
+    },
+    messages: messages.map((m) => ({
+      id: m._id.toString(),
+      role: m.role,
+      content: m.content,
+    })),
+  });
+}

@@ -1,9 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { useUser } from '@clerk/nextjs';
 import { TopBar } from '@/components/TopBar';
 import { WelcomeState } from '@/components/WelcomeState';
 import { Composer, type PendingAttachment } from '@/components/Composer';
+import { SideNav } from '@/components/SideNav';
+import { OverflowMenu } from '@/components/OverflowMenu';
+import {
+  RenameModal,
+  DeleteConfirmModal,
+  ShareModal,
+} from '@/components/ChatModals';
 
 interface DisplayMessage {
   id: string;
@@ -12,11 +20,64 @@ interface DisplayMessage {
 }
 
 export default function Home() {
+  const { user } = useUser();
+  const userInitial =
+    user?.firstName?.[0]?.toUpperCase() ??
+    user?.primaryEmailAddress?.emailAddress?.[0]?.toUpperCase() ??
+    '?';
+
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [incognito, setIncognito] = useState(false);
   const [chatId, setChatId] = useState<string | null>(null);
+  const [chatTitle, setChatTitle] = useState('New chat');
+  const [starred, setStarred] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isLoadingChat, setIsLoadingChat] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [navOpen, setNavOpen] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [recentsRefreshKey, setRecentsRefreshKey] = useState(0);
+
+  function resetToNewChat() {
+    setMessages([]);
+    setChatId(null);
+    setChatTitle('New chat');
+    setStarred(false);
+    setError(null);
+  }
+
+  async function handleSelectChat(id: string) {
+    setIsLoadingChat(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/chats/${id}/messages`);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error ?? 'Could not load this chat.');
+      }
+      setChatId(data.chat.id);
+      setChatTitle(data.chat.title);
+      setStarred(data.chat.starred);
+      setMessages(
+        data.messages.map((m: DisplayMessage) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+        }))
+      );
+      setIncognito(false); // a loaded chat, by definition, was persisted
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load this chat.');
+    } finally {
+      setIsLoadingChat(false);
+    }
+  }
 
   async function handleSend(
     text: string,
@@ -57,7 +118,10 @@ export default function Home() {
       }
 
       if (!incognito && data.chatId) {
+        const isNewChat = !chatId;
         setChatId(data.chatId);
+        if (isNewChat && data.title) setChatTitle(data.title);
+        setRecentsRefreshKey((k) => k + 1); // new/updated chat should reorder Recents
       }
 
       const assistantMessage: DisplayMessage = {
@@ -77,27 +141,129 @@ export default function Home() {
     }
   }
 
+  async function handleRename(newTitle: string) {
+    setRenameOpen(false);
+    if (!chatId) return;
+    const previous = chatTitle;
+    setChatTitle(newTitle); // optimistic — feels instant, reverted on failure below
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newTitle }),
+      });
+      if (!res.ok) throw new Error();
+      setRecentsRefreshKey((k) => k + 1);
+    } catch {
+      setChatTitle(previous);
+      setError('Could not rename this chat.');
+    }
+  }
+
+  async function handleToggleStar() {
+    if (!chatId) return;
+    const previous = starred;
+    setStarred(!previous);
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ starred: !previous }),
+      });
+      if (!res.ok) throw new Error();
+      setRecentsRefreshKey((k) => k + 1);
+    } catch {
+      setStarred(previous);
+      setError('Could not update star.');
+    }
+  }
+
+  async function handleDelete() {
+    setDeleteOpen(false);
+    if (!chatId) return;
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error();
+      resetToNewChat();
+      setRecentsRefreshKey((k) => k + 1);
+    } catch {
+      setError('Could not delete this chat.');
+    }
+  }
+
+  async function handleShare() {
+    setShareOpen(true);
+    if (!chatId) return;
+    setShareLoading(true);
+    setShareUrl(null);
+    try {
+      const res = await fetch(`/api/chats/${chatId}/share`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error();
+      setShareUrl(`${window.location.origin}/share/${data.shareId}`);
+    } catch {
+      setShareUrl(null);
+    } finally {
+      setShareLoading(false);
+    }
+  }
+
   const hasMessages = messages.length > 0;
+  const hasActiveChat = hasMessages || Boolean(chatId);
 
   return (
     <main className="flex min-h-screen flex-col">
-      <TopBar
-        onOpenNav={() => {
-          /* side nav lands in Step 6 */
+      <SideNav
+        open={navOpen}
+        onClose={() => setNavOpen(false)}
+        onSelectChat={handleSelectChat}
+        onNewChat={resetToNewChat}
+        incognito={incognito}
+        onToggleIncognito={() => {
+          setIncognito((v) => !v);
+          resetToNewChat();
         }}
+        activeChatId={chatId}
+        userInitial={userInitial}
+        refreshKey={recentsRefreshKey}
+      />
+
+      <TopBar
+        onOpenNav={() => setNavOpen(true)}
+        hasActiveChat={hasActiveChat}
         incognito={incognito}
         onToggleIncognito={() => {
           // Switching incognito mid-conversation would mix a persisted
           // chat with an unpersisted one, which is confusing at best. We
           // treat toggling as "start fresh" instead.
           setIncognito((v) => !v);
-          setMessages([]);
-          setChatId(null);
-          setError(null);
+          resetToNewChat();
         }}
+        onNewChat={resetToNewChat}
+        onOpenOverflow={() => setOverflowOpen((v) => !v)}
+        overflowSlot={
+          <OverflowMenu
+            open={overflowOpen}
+            onClose={() => setOverflowOpen(false)}
+            starred={starred}
+            onShare={handleShare}
+            onRename={() => setRenameOpen(true)}
+            onAddToProject={() => {
+              /* Projects feature lands in Step 10 */
+            }}
+            onToggleStar={handleToggleStar}
+            onDelete={() => setDeleteOpen(true)}
+          />
+        }
       />
 
-      {hasMessages ? (
+      {isLoadingChat ? (
+        <div className="flex flex-1 items-center justify-center">
+          <p className="text-sm text-text-secondary">Loading conversation…</p>
+        </div>
+      ) : hasMessages ? (
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
           {messages.map((m) => (
             <div
@@ -128,8 +294,27 @@ export default function Home() {
       )}
 
       <div className="px-4 pb-4">
-        <Composer onSend={handleSend} disabled={isSending} />
+        <Composer onSend={handleSend} disabled={isSending || isLoadingChat} />
       </div>
+
+      <RenameModal
+        open={renameOpen}
+        currentTitle={chatTitle}
+        onCancel={() => setRenameOpen(false)}
+        onConfirm={handleRename}
+      />
+      <DeleteConfirmModal
+        open={deleteOpen}
+        chatTitle={chatTitle}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={handleDelete}
+      />
+      <ShareModal
+        open={shareOpen}
+        shareUrl={shareUrl}
+        loading={shareLoading}
+        onClose={() => setShareOpen(false)}
+      />
     </main>
   );
 }

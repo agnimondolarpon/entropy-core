@@ -7,13 +7,14 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 5 — real AI responses + persistence.**
-`/api/chat` connects everything built so far: it saves your message to
-MongoDB, calls the Groq API (model: shown as "Banana 1" in the UI,
-backed by whatever `GROQ_MODEL` points to), saves the reply, and
-returns it. Incognito chats skip the database entirely — no Chat or
-Message documents are created — and rely on the client sending
-conversation context directly since there's nothing to load from Mongo.
+**Current stage: Step 6 — sidebar + chat management.**
+The hamburger button now opens a real side nav with a live Recents list
+(pulled from MongoDB). Once a conversation has messages, the top bar
+switches to New-chat + overflow-menu icons; the overflow menu wires up
+Rename, Star, Delete, and Share (generates a `/share/<id>` link — the
+public viewing page for that link lands in a later step). "Add to
+project" is present in the menu but is a no-op until Projects exists in
+Step 10.
 
 ## Setup (Termux or any local machine)
 
@@ -116,6 +117,29 @@ a menu with a working sign-out option.
    banner instead, check the terminal running `pnpm run dev` — the
    actual Groq error (bad key, wrong model ID, rate limit) is logged
    there even though the browser only shows a generic message.
+
+### Trying the sidebar + chat management (Step 6)
+
+- Tap the hamburger (top-left) to open the side nav. It slides in with
+  a dimmed backdrop over the previous screen.
+- **Recents** lists your real chats from MongoDB, most recent first.
+  Tap one to reopen its full transcript.
+- **New chat** (bottom-right pill, or the + icon that replaces the
+  ghost icon in the top bar once a conversation has messages) clears
+  the screen for a fresh conversation without deleting the old one.
+- Once a chat has at least one message, tap the three-dot icon
+  (top-right) for **Share, Rename, Add to project, Star/Unstar,
+  Delete**.
+  - **Share** generates a link shaped like
+    `yourapp.com/share/<id>` and copies it to your clipboard. The
+    actual public page that link opens hasn't been built yet — that's
+    a later step — so visiting it right now will 404. The link
+    generation and copy-to-clipboard flow is what this step verifies.
+  - **Delete** asks for confirmation first, since it's permanent.
+  - **Add to project** is present in the menu but does nothing yet —
+    Projects lands in Step 10.
+- Renaming, starring, and deleting all update the Recents list right
+  away.
 
 ## Deploying to Vercel
 
