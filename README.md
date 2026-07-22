@@ -7,11 +7,13 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 3 — database.**
-MongoDB is wired in via Mongoose. Four models exist: `User` (linked to
-Clerk via `clerkId`), `Project`, `Chat`, and `Message`. Visit
-`/api/db-check` while signed in to confirm the connection and create
-your first `User` document. The chat UI itself lands in Step 4+.
+**Current stage: Step 4 — core chat UI.**
+The homepage is now the real chat screen: Welcome state, top bar
+(hamburger + incognito toggle), and a full Composer (attach menu, model
+pill, voice input, growing textarea, send button). Sending a message
+shows a clearly-labeled placeholder reply — real Grok responses land in
+Step 5. The Step 2/3 verification content (signed-in email, DB check)
+moved to `/debug`.
 
 ## Setup (Termux or any local machine)
 
@@ -74,6 +76,22 @@ a menu with a working sign-out option.
    password in it doesn't contain unescaped special characters (`@`,
    `:`, `/`, `#`, `%` need to be percent-encoded if present).
 5. On Vercel, add `MONGODB_URI` under **Environment Variables** too.
+
+### Trying the chat UI (Step 4)
+
+- The homepage now shows the Welcome state ("What can we tackle
+  together?") until you send a message.
+- The mic button uses the browser's Web Speech API. It works in Chrome
+  (Android and desktop) but isn't supported in every browser — if it's
+  missing, you'll get an alert rather than a crash.
+- The attach (+) button opens a menu; "Add file" and "Add photo" open
+  the device's real file/photo picker, but nothing is uploaded or sent
+  anywhere yet — attachments just show as removable chips above the
+  composer.
+- Sending a message shows your text plus a placeholder assistant reply
+  that says so explicitly. Real Grok responses replace this in Step 5.
+- `/debug` still has the Step 2/3 verification content (signed-in
+  email, DB check button, sign-out) if you need to re-check those.
 
 ## Deploying to Vercel
 
