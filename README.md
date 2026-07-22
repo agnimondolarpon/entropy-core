@@ -7,13 +7,13 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 4 — core chat UI.**
-The homepage is now the real chat screen: Welcome state, top bar
-(hamburger + incognito toggle), and a full Composer (attach menu, model
-pill, voice input, growing textarea, send button). Sending a message
-shows a clearly-labeled placeholder reply — real Grok responses land in
-Step 5. The Step 2/3 verification content (signed-in email, DB check)
-moved to `/debug`.
+**Current stage: Step 5 — real AI responses + persistence.**
+`/api/chat` connects everything built so far: it saves your message to
+MongoDB, calls the Groq API (model: shown as "Banana 1" in the UI,
+backed by whatever `GROQ_MODEL` points to), saves the reply, and
+returns it. Incognito chats skip the database entirely — no Chat or
+Message documents are created — and rely on the client sending
+conversation context directly since there's nothing to load from Mongo.
 
 ## Setup (Termux or any local machine)
 
@@ -92,6 +92,30 @@ a menu with a working sign-out option.
   that says so explicitly. Real Grok responses replace this in Step 5.
 - `/debug` still has the Step 2/3 verification content (signed-in
   email, DB check button, sign-out) if you need to re-check those.
+
+### Groq setup
+
+1. Get an API key from [console.groq.com/keys](https://console.groq.com/keys).
+2. In the Groq console's Playground or Models section, confirm the
+   exact model ID you want to use — this changes over time, so don't
+   assume the value already in `.env.example` is still current.
+3. Add both to `.env.local`:
+   ```
+   GROQ_API_KEY=gsk_...
+   GROQ_MODEL=openai/gpt-oss-120b
+   ```
+4. The UI always shows this model as **"Banana 1"** regardless of what
+   `GROQ_MODEL` is set to — that display name lives in
+   `src/lib/models.ts`, separate from the technical model ID Groq
+   actually receives. To rebrand it later, edit that file; to point at
+   a different Groq model, only change `GROQ_MODEL`.
+5. On Vercel, add both `GROQ_API_KEY` and `GROQ_MODEL` under
+   **Environment Variables**.
+6. Send a message from the homepage. A real reply from Groq (not a
+   placeholder) confirms this step works. If you get the red error
+   banner instead, check the terminal running `pnpm run dev` — the
+   actual Groq error (bad key, wrong model ID, rate limit) is logged
+   there even though the browser only shows a generic message.
 
 ## Deploying to Vercel
 

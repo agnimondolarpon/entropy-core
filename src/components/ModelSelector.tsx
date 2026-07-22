@@ -2,14 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon } from './icons';
-
-// Placeholder model list — wired to the real Grok API in Step 5. Kept
-// here as a simple constant so the UI is fully functional (switching
-// updates the pill) even before the backend call exists.
-const MODELS = [
-  { id: 'grok-beta', label: 'Grok' },
-  { id: 'grok-beta-fast', label: 'Grok Fast' },
-] as const;
+import { MODELS } from '@/lib/models';
 
 interface ModelSelectorProps {
   value: string;

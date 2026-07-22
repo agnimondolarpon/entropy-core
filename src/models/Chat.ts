@@ -16,7 +16,7 @@ const ChatSchema = new Schema<IChat>(
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', default: null, index: true },
     title: { type: String, required: true, trim: true, default: 'New chat' },
     starred: { type: Boolean, default: false },
-    shareId: { type: String, default: null, unique: true, sparse: true },
+    shareId: { type: String, unique: true, sparse: true },
   },
   { timestamps: true }
 );

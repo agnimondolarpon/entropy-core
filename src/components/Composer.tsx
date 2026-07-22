@@ -4,6 +4,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { PlusIcon, MicIcon, ArrowUpIcon } from './icons';
 import { AttachMenu } from './AttachMenu';
 import { ModelSelector } from './ModelSelector';
+import { DEFAULT_MODEL_ID } from '@/lib/models';
 
 export interface PendingAttachment {
   id: string;
@@ -12,7 +13,11 @@ export interface PendingAttachment {
 }
 
 interface ComposerProps {
-  onSend: (text: string, attachments: PendingAttachment[]) => void;
+  onSend: (
+    text: string,
+    attachments: PendingAttachment[],
+    modelId: string
+  ) => void;
   disabled?: boolean;
 }
 
@@ -23,7 +28,7 @@ const MAX_TEXTAREA_HEIGHT_PX = 200;
 
 export function Composer({ onSend, disabled }: ComposerProps) {
   const [text, setText] = useState('');
-  const [model, setModel] = useState('grok-beta');
+  const [model, setModel] = useState(DEFAULT_MODEL_ID);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [isRecording, setIsRecording] = useState(false);
@@ -59,7 +64,7 @@ export function Composer({ onSend, disabled }: ComposerProps) {
     if (!trimmed && attachments.length === 0) return;
     if (disabled) return;
 
-    onSend(trimmed, attachments);
+    onSend(trimmed, attachments, model);
     setText('');
     setAttachments([]);
     requestAnimationFrame(() => {

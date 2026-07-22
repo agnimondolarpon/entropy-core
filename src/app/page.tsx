@@ -14,26 +14,67 @@ interface DisplayMessage {
 export default function Home() {
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [incognito, setIncognito] = useState(false);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Wiring to Grok + MongoDB persistence lands in Step 5. For now, sending
-  // a message only updates local UI state so we can verify the Composer's
-  // behavior (growing textarea, attachments, the Welcome state disappearing
-  // once a message exists) before the backend call is in place. The reply
-  // below is a clearly-labeled stand-in, not a real model response.
-  function handleSend(text: string, attachments: PendingAttachment[]) {
+  async function handleSend(
+    text: string,
+    attachments: PendingAttachment[],
+    modelId: string
+  ) {
     if (!text && attachments.length === 0) return;
+
     const userMessage: DisplayMessage = {
       id: `${Date.now()}-user`,
       role: 'user',
       content: text,
     };
-    const placeholderReply: DisplayMessage = {
-      id: `${Date.now()}-assistant`,
-      role: 'assistant',
-      content:
-        '(Step 4 preview — Grok isn\u2019t connected yet. Your message above is real; this reply is a placeholder so you can see the conversation layout. Step 5 wires up real responses.)',
-    };
-    setMessages((prev) => [...prev, userMessage, placeholderReply]);
+    setMessages((prev) => [...prev, userMessage]);
+    setError(null);
+    setIsSending(true);
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatId,
+          message: text,
+          incognito,
+          modelId,
+          // Attachment upload/extraction pipeline (image compression,
+          // PDF/.docx text extraction) lands in a later step — file
+          // metadata isn't sent yet, only the text portion of the
+          // message reaches Groq for now.
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data?.error ?? 'Something went wrong. Please try again.');
+      }
+
+      if (!incognito && data.chatId) {
+        setChatId(data.chatId);
+      }
+
+      const assistantMessage: DisplayMessage = {
+        id: `${Date.now()}-assistant`,
+        role: 'assistant',
+        content: data.reply,
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Something went wrong. Please try again.'
+      );
+    } finally {
+      setIsSending(false);
+    }
   }
 
   const hasMessages = messages.length > 0;
@@ -45,7 +86,15 @@ export default function Home() {
           /* side nav lands in Step 6 */
         }}
         incognito={incognito}
-        onToggleIncognito={() => setIncognito((v) => !v)}
+        onToggleIncognito={() => {
+          // Switching incognito mid-conversation would mix a persisted
+          // chat with an unpersisted one, which is confusing at best. We
+          // treat toggling as "start fresh" instead.
+          setIncognito((v) => !v);
+          setMessages([]);
+          setChatId(null);
+          setError(null);
+        }}
       />
 
       {hasMessages ? (
@@ -62,13 +111,24 @@ export default function Home() {
               {m.content}
             </div>
           ))}
+          {isSending && (
+            <div className="mr-auto max-w-[85%] rounded-2xl rounded-bl-sm px-1 py-2.5 text-[15px] text-text-secondary">
+              Thinking…
+            </div>
+          )}
         </div>
       ) : (
         <WelcomeState />
       )}
 
+      {error && (
+        <div className="mx-4 mb-2 rounded-xl bg-warn/10 px-3 py-2 text-xs text-warn">
+          {error}
+        </div>
+      )}
+
       <div className="px-4 pb-4">
-        <Composer onSend={handleSend} />
+        <Composer onSend={handleSend} disabled={isSending} />
       </div>
     </main>
   );
