@@ -294,3 +294,22 @@ export function BackArrowIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function SpeakerIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <polygon points="4 9 8 9 12 5 12 19 8 15 4 15" />
+      <path d="M16 8.5a4 4 0 0 1 0 7" />
+    </svg>
+  );
+}
+
+export function SpeakerOffIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <polygon points="4 9 8 9 12 5 12 19 8 15 4 15" />
+      <line x1="16" y1="9" x2="21" y2="14" />
+      <line x1="21" y1="9" x2="16" y2="14" />
+    </svg>
+  );
+}

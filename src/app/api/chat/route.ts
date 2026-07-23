@@ -4,7 +4,12 @@ import { connectDB } from '@/lib/db';
 import { User } from '@/models/User';
 import { Chat } from '@/models/Chat';
 import { Message, type IAttachment } from '@/models/Message';
-import { getGroqChatCompletion, type GroqMessage } from '@/lib/groq';
+import {
+  getGroqChatCompletion,
+  type GroqMessage,
+  type GroqContentBlock,
+} from '@/lib/groq';
+import { getModel, DEFAULT_MODEL_ID } from '@/lib/models';
 
 const SYSTEM_PROMPT =
   'You are Banana 1, the assistant inside Entropy Core, a chat workspace. Be helpful, clear, and concise.';
@@ -18,15 +23,66 @@ function titleFromFirstMessage(text: string): string {
   return firstLine.length > 60 ? `${firstLine.slice(0, 57)}...` : firstLine;
 }
 
+// Maps Entropy Core's model id (src/lib/models.ts) to the actual Groq
+// model string via env vars, so this is the one place that needs to
+// know both naming schemes.
+function resolveGroqModel(modelId: string | undefined): {
+  groqModel: string | undefined;
+  supportsImages: boolean;
+} {
+  const model = getModel(modelId ?? DEFAULT_MODEL_ID) ?? getModel(DEFAULT_MODEL_ID);
+  if (model?.supportsImages) {
+    return { groqModel: process.env.GROQ_VISION_MODEL, supportsImages: true };
+  }
+  return { groqModel: process.env.GROQ_MODEL, supportsImages: false };
+}
+
+// Builds the content for the CURRENT turn only. Images from earlier
+// turns in the conversation are represented as a short text stand-in
+// rather than re-sent as base64 on every follow-up request — re-
+// sending every prior image on every turn would make token/payload
+// cost grow with conversation length for no benefit once the model has
+// already "seen" and responded to it once.
+function buildCurrentTurnContent(
+  message: string,
+  attachments: IAttachment[],
+  supportsImages: boolean
+): string | GroqContentBlock[] {
+  const images = attachments.filter((a) => a.type === 'image' && a.dataUrl);
+
+  if (images.length === 0 || !supportsImages) {
+    return message || '(no text)';
+  }
+
+  const blocks: GroqContentBlock[] = [];
+  if (message) blocks.push({ type: 'text', text: message });
+  for (const img of images) {
+    blocks.push({ type: 'image_url', image_url: { url: img.dataUrl as string } });
+  }
+  return blocks;
+}
+
+function historyMessageToGroqContent(m: {
+  role: string;
+  content: string;
+  attachments?: IAttachment[];
+}): string {
+  const hasImage = m.attachments?.some((a) => a.type === 'image');
+  if (hasImage) {
+    // Stand-in for a previously-sent image — keeps the model aware an
+    // image was part of this turn without re-transmitting it.
+    return m.content
+      ? `${m.content}\n[User previously attached an image in this message.]`
+      : '[User attached an image in this message.]';
+  }
+  return m.content;
+}
+
 interface ChatRequestBody {
   chatId?: string | null;
   message: string;
   attachments?: IAttachment[];
   incognito?: boolean;
-  // Accepted for forward-compatibility with the model registry
-  // (src/lib/models.ts). Not yet used to pick a backend target since
-  // there's exactly one configured Groq model — once a second model is
-  // added, this is where its routing decision would happen.
   modelId?: string;
 }
 
@@ -43,12 +99,32 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { chatId, message, attachments = [], incognito = false } = body;
+  const {
+    chatId,
+    message,
+    attachments = [],
+    incognito = false,
+    modelId,
+  } = body;
 
   if (!message?.trim() && attachments.length === 0) {
     return NextResponse.json(
       { error: 'Message or attachment is required' },
       { status: 400 }
+    );
+  }
+
+  const { groqModel, supportsImages } = resolveGroqModel(modelId);
+  if (!groqModel) {
+    // Missing env var for whichever model was selected — a config
+    // problem, not a user error, so this is the one case worth a
+    // slightly more specific message than the generic Groq failure text.
+    return NextResponse.json(
+      {
+        error:
+          'This model isn\u2019t configured on the server yet. Check GROQ_MODEL / GROQ_VISION_MODEL in .env.local.',
+      },
+      { status: 500 }
     );
   }
 
@@ -63,15 +139,24 @@ export async function POST(req: NextRequest) {
     { upsert: true, new: true }
   );
 
+  const currentTurnContent = buildCurrentTurnContent(
+    message,
+    attachments,
+    supportsImages
+  );
+
   // Incognito chats never touch the database — no Chat document, no
   // Message documents. We still need conversation history for this
   // request's Groq call, so the client sends it in the request body
   // instead of us loading it from Mongo.
   if (incognito) {
-    const reply = await callGroqSafely([
-      { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: message },
-    ]);
+    const reply = await callGroqSafely(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: currentTurnContent },
+      ],
+      groqModel
+    );
     if ('error' in reply) {
       return NextResponse.json({ error: reply.error }, { status: 502 });
     }
@@ -103,21 +188,26 @@ export async function POST(req: NextRequest) {
   // Pull prior turns so Groq has context beyond just this one message.
   // Capped at the most recent 20 messages — enough continuity for a
   // normal conversation without the prompt growing unbounded as a chat
-  // gets long.
+  // gets long. The most recent user message (the one we just saved) is
+  // re-sent below with its real image content rather than the history
+  // stand-in text, since this is the turn actually being answered.
   const history = await Message.find({ chatId: chat._id })
     .sort({ createdAt: 1 })
     .limit(20)
     .lean();
 
+  const priorMessages = history.slice(0, -1); // everything except the one we just created
+
   const groqMessages: GroqMessage[] = [
     { role: 'system', content: SYSTEM_PROMPT },
-    ...history.map((m) => ({
+    ...priorMessages.map((m) => ({
       role: m.role as 'user' | 'assistant',
-      content: m.content,
+      content: historyMessageToGroqContent(m),
     })),
+    { role: 'user', content: currentTurnContent },
   ];
 
-  const reply = await callGroqSafely(groqMessages);
+  const reply = await callGroqSafely(groqMessages, groqModel);
   if ('error' in reply) {
     // The user's message is already saved even though the reply failed —
     // that's intentional so a transient Groq error doesn't silently
@@ -145,10 +235,11 @@ export async function POST(req: NextRequest) {
 }
 
 async function callGroqSafely(
-  messages: GroqMessage[]
+  messages: GroqMessage[],
+  model: string
 ): Promise<{ content: string } | { error: string }> {
   try {
-    const content = await getGroqChatCompletion(messages);
+    const content = await getGroqChatCompletion(messages, model);
     return { content };
   } catch (err) {
     // Logged server-side for debugging; the client only sees a generic

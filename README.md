@@ -7,13 +7,14 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 7 — Settings + color theme system.**
-Tap your avatar at the bottom of the side nav to open `/settings`. The
-Appearance section's accent picker (6 swatches) and font style selector
-apply instantly and save to your account, so they persist across
-devices and sessions. Billing, Capabilities, Connectors, and
-Permissions are present but marked "Coming soon" — they're UI-only
-placeholders per the project's agreed scope.
+**Current stage: Step 8 — voice output + image attachments.**
+Assistant replies can be read aloud (tap the speaker icon under a
+message). Attaching a photo auto-switches the model to "Banana Vision"
+— Groq's only vision-capable model at the time of writing is a preview
+model, not production-recommended, which is disclosed in the model
+picker. Images are resized/compressed client-side before upload; HEIC
+photos are rejected with a clear message since browsers can't decode
+that format. PDF/.docx text extraction is still a later step.
 
 ## Setup (Termux or any local machine)
 
@@ -117,6 +118,26 @@ a menu with a working sign-out option.
    actual Groq error (bad key, wrong model ID, rate limit) is logged
    there even though the browser only shows a generic message.
 
+### Vision model setup (Step 8)
+
+1. Add a second env var alongside the existing `GROQ_MODEL`:
+   ```
+   GROQ_VISION_MODEL=qwen/qwen3.6-27b
+   ```
+2. **Important:** as of Step 8, this is Groq's only vision-capable
+   model, and Groq marks it as a preview/evaluation model — not
+   recommended for production. The model picker shows a "Preview"
+   badge on "Banana Vision" for this reason. Check
+   [console.groq.com/docs/vision](https://console.groq.com/docs/vision)
+   before shipping this for real in case a stable option has shipped
+   since.
+3. "Banana 1" (the default model, `GROQ_MODEL`) is text-only —
+   attaching a photo automatically switches the composer to "Banana
+   Vision" so the image isn't silently sent to a model that can't see
+   it.
+4. On Vercel, add `GROQ_VISION_MODEL` under **Environment Variables**
+   too.
+
 ### Trying the sidebar + chat management (Step 6)
 
 - Tap the hamburger (top-left) to open the side nav. It slides in with
@@ -206,6 +227,42 @@ is now about as unambiguous as CSS gets) — check for a parent element
 setting an unexpected `direction`, `transform`, or stacking context
 instead.
 
+### Trying voice output + image attachments (Step 8)
+
+- Send any message and get a reply — tap the speaker icon under the
+  assistant's response to hear it read aloud. Tap again (it becomes a
+  "stop" icon while speaking) to cancel. This uses the browser's
+  built-in voice, so quality/language support depends on the device —
+  same caveat as voice input.
+- Tap **+ → Add photo**, pick a normal JPEG/PNG. The composer's model
+  pill should jump to "Banana Vision" automatically. Send it with a
+  question like "what's in this photo?" — the reply should actually
+  describe the image, confirming the vision request reached Groq
+  correctly.
+- Try a **HEIC** photo (common default on iPhone) — you should get a
+  clear in-composer error explaining HEIC isn't supported, instead of
+  a silently broken attachment.
+- Manually switch back to "Banana 1" in the model picker, then attach
+  a photo — it should auto-switch back to "Banana Vision" rather than
+  silently sending an image to a model that can't see it.
+- **Known limitation:** attached images are stored as base64 directly
+  in each message's MongoDB document. At the current resize/compress
+  settings this is normally a few hundred KB per image, well under
+  MongoDB's 16MB document size limit — but a chat with many large
+  images could theoretically approach it. Worth revisiting (e.g. moving
+  to object storage like S3/Cloudinary) if image-heavy usage grows.
+- PDF/.docx attachments still show up as removable chips in the
+  composer but aren't sent to Groq yet — that's a later step.
+
+**Follow-up fix:** attached photos weren't showing up in the chat
+transcript itself — they appeared as a preview chip in the composer
+before sending, but vanished from the message bubble the moment you
+hit send, and reopening a saved chat from Recents wouldn't show them
+either. Both are fixed now: sent images render as thumbnails inside the
+user's message bubble immediately, and `/api/chats/[id]/messages` now
+includes each message's attached image data so reopening a past
+conversation shows the photos again, not just the text.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.
@@ -226,7 +283,7 @@ instead.
 | Styling | Tailwind CSS |
 | Database | MongoDB (Mongoose) — added Step 3 |
 | Auth | Clerk — added Step 2 |
-| AI | Groq API — added Step 5 |
+| AI | Groq API — text model added Step 5, vision model added Step 8 |
 | Hosting | Vercel |
 
 ## Project structure

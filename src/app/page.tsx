@@ -13,11 +13,14 @@ import {
   DeleteConfirmModal,
   ShareModal,
 } from '@/components/ChatModals';
+import { useSpeechSynthesis } from '@/hooks/useSpeechSynthesis';
+import { SpeakerIcon, SpeakerOffIcon } from '@/components/icons';
 
 interface DisplayMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  images?: string[]; // data URLs — shown as thumbnails in the message bubble
 }
 
 function HomeInner() {
@@ -46,6 +49,7 @@ function HomeInner() {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareLoading, setShareLoading] = useState(false);
   const [recentsRefreshKey, setRecentsRefreshKey] = useState(0);
+  const tts = useSpeechSynthesis();
 
   function resetToNewChat() {
     setMessages([]);
@@ -85,6 +89,7 @@ function HomeInner() {
           id: m.id,
           role: m.role,
           content: m.content,
+          images: m.images,
         }))
       );
       setIncognito(false); // a loaded chat, by definition, was persisted
@@ -102,10 +107,26 @@ function HomeInner() {
   ) {
     if (!text && attachments.length === 0) return;
 
+    // Only image attachments are sent to the backend for now — PDF/.docx
+    // text extraction is a later step, so document attachments are
+    // accepted in the composer (for UI completeness) but not yet wired
+    // into what actually reaches Groq.
+    const imagePayload = attachments
+      .filter((a) => a.kind === 'image' && a.processedDataUrl)
+      .map((a) => ({
+        type: 'image' as const,
+        fileName: a.file.name,
+        mimeType: 'image/jpeg', // processed images are always re-encoded to JPEG
+        dataUrl: a.processedDataUrl,
+      }));
+
     const userMessage: DisplayMessage = {
       id: `${Date.now()}-user`,
       role: 'user',
       content: text,
+      images: imagePayload
+        .map((a) => a.dataUrl)
+        .filter((url): url is string => Boolean(url)),
     };
     setMessages((prev) => [...prev, userMessage]);
     setError(null);
@@ -120,10 +141,7 @@ function HomeInner() {
           message: text,
           incognito,
           modelId,
-          // Attachment upload/extraction pipeline (image compression,
-          // PDF/.docx text extraction) lands in a later step — file
-          // metadata isn't sent yet, only the text portion of the
-          // message reaches Groq for now.
+          attachments: imagePayload,
         }),
       });
 
@@ -283,15 +301,50 @@ function HomeInner() {
       ) : hasMessages ? (
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
           {messages.map((m) => (
-            <div
-              key={m.id}
-              className={
-                m.role === 'user'
-                  ? 'ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-base-card px-4 py-2.5 text-[15px] text-text-primary'
-                  : 'mr-auto max-w-[85%] rounded-2xl rounded-bl-sm bg-transparent px-1 py-2.5 text-[15px] text-text-primary'
-              }
-            >
-              {m.content}
+            <div key={m.id} className={m.role === 'user' ? 'ml-auto max-w-[85%]' : 'mr-auto max-w-[85%]'}>
+              <div
+                className={
+                  m.role === 'user'
+                    ? 'rounded-2xl rounded-br-sm bg-base-card px-4 py-2.5 text-[15px] text-text-primary'
+                    : 'rounded-2xl rounded-bl-sm bg-transparent px-1 py-2.5 text-[15px] text-text-primary'
+                }
+              >
+                {m.images && m.images.length > 0 && (
+                  <div
+                    className={`mb-2 grid gap-1.5 ${
+                      m.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                    }`}
+                  >
+                    {m.images.map((src, i) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={i}
+                        src={src}
+                        alt="Attached"
+                        className="max-h-64 w-full rounded-xl object-cover"
+                      />
+                    ))}
+                  </div>
+                )}
+                {m.content && <div>{m.content}</div>}
+              </div>
+              {m.role === 'assistant' && tts.supported && (
+                <button
+                  type="button"
+                  onClick={() => tts.speak(m.content, m.id)}
+                  aria-label={
+                    tts.speakingId === m.id ? 'Stop reading aloud' : 'Read aloud'
+                  }
+                  aria-pressed={tts.speakingId === m.id}
+                  className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-base-card hover:text-text-primary"
+                >
+                  {tts.speakingId === m.id ? (
+                    <SpeakerOffIcon className="h-4 w-4" />
+                  ) : (
+                    <SpeakerIcon className="h-4 w-4" />
+                  )}
+                </button>
+              )}
             </div>
           ))}
           {isSending && (

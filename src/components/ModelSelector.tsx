@@ -41,7 +41,7 @@ export function ModelSelector({ value, onChange }: ModelSelectorProps) {
       {open && (
         <div
           role="listbox"
-          className="absolute bottom-full left-0 mb-2 w-40 overflow-hidden rounded-2xl border border-base-border bg-base-card shadow-xl"
+          className="absolute bottom-full left-0 mb-2 w-52 overflow-hidden rounded-2xl border border-base-border bg-base-card shadow-xl"
         >
           {MODELS.map((m) => (
             <button
@@ -53,11 +53,16 @@ export function ModelSelector({ value, onChange }: ModelSelectorProps) {
                 onChange(m.id);
                 setOpen(false);
               }}
-              className={`flex w-full items-center px-4 py-2.5 text-left text-sm transition-colors hover:bg-base-card-hover ${
+              className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors hover:bg-base-card-hover ${
                 m.id === value ? 'text-accent' : 'text-text-primary'
               }`}
             >
               {m.label}
+              {m.preview && (
+                <span className="rounded-pill bg-base-card-hover px-2 py-0.5 text-[10px] font-medium text-text-secondary">
+                  Preview
+                </span>
+              )}
             </button>
           ))}
         </div>

@@ -4,12 +4,24 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { PlusIcon, MicIcon, ArrowUpIcon } from './icons';
 import { AttachMenu } from './AttachMenu';
 import { ModelSelector } from './ModelSelector';
-import { DEFAULT_MODEL_ID } from '@/lib/models';
+import {
+  DEFAULT_MODEL_ID,
+  getModel,
+  getDefaultVisionModelId,
+} from '@/lib/models';
+import {
+  processImageForUpload,
+  HeicNotSupportedError,
+} from '@/lib/imageProcessing';
 
 export interface PendingAttachment {
   id: string;
   file: File;
   previewUrl?: string; // object URL, for images only
+  kind: 'file' | 'image';
+  processing: boolean;
+  error?: string;
+  processedDataUrl?: string; // set once resize/compress finishes (images only)
 }
 
 interface ComposerProps {
@@ -64,6 +76,10 @@ export function Composer({ onSend, disabled }: ComposerProps) {
     if (!trimmed && attachments.length === 0) return;
     if (disabled) return;
 
+    const stillProcessing = attachments.some((a) => a.processing);
+    const hasErrors = attachments.some((a) => a.error);
+    if (stillProcessing || hasErrors) return; // send button is disabled in this case too — see below
+
     onSend(trimmed, attachments, model);
     setText('');
     setAttachments([]);
@@ -76,12 +92,56 @@ export function Composer({ onSend, disabled }: ComposerProps) {
 
   function addFiles(fileList: FileList | null, kind: 'file' | 'image') {
     if (!fileList || fileList.length === 0) return;
-    const next: PendingAttachment[] = Array.from(fileList).map((file) => ({
-      id: `${file.name}-${file.size}-${Date.now()}`,
-      file,
-      previewUrl: kind === 'image' ? URL.createObjectURL(file) : undefined,
-    }));
-    setAttachments((prev) => [...prev, ...next]);
+
+    const newAttachments: PendingAttachment[] = Array.from(fileList).map(
+      (file) => ({
+        id: `${file.name}-${file.size}-${Date.now()}-${Math.random()}`,
+        file,
+        previewUrl: kind === 'image' ? URL.createObjectURL(file) : undefined,
+        kind,
+        processing: kind === 'image', // documents don't need client-side processing
+      })
+    );
+
+    setAttachments((prev) => [...prev, ...newAttachments]);
+
+    // If any image is attached while the current model can't see images,
+    // switch to the vision model automatically rather than silently
+    // sending a photo the model will never actually look at.
+    if (kind === 'image') {
+      const current = getModel(model);
+      if (!current?.supportsImages) {
+        setModel(getDefaultVisionModelId());
+      }
+    }
+
+    if (kind === 'image') {
+      for (const attachment of newAttachments) {
+        processImageForUpload(attachment.file)
+          .then((processed) => {
+            setAttachments((prev) =>
+              prev.map((a) =>
+                a.id === attachment.id
+                  ? { ...a, processing: false, processedDataUrl: processed.dataUrl }
+                  : a
+              )
+            );
+          })
+          .catch((err) => {
+            const message =
+              err instanceof HeicNotSupportedError
+                ? err.message
+                : 'Could not process this image.';
+            setAttachments((prev) =>
+              prev.map((a) =>
+                a.id === attachment.id
+                  ? { ...a, processing: false, error: message }
+                  : a
+              )
+            );
+          });
+      }
+    }
   }
 
   function removeAttachment(id: string) {
@@ -152,7 +212,9 @@ export function Composer({ onSend, disabled }: ComposerProps) {
           {attachments.map((a) => (
             <div
               key={a.id}
-              className="flex items-center gap-2 rounded-xl bg-base-card px-3 py-1.5 text-xs text-text-secondary"
+              className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs ${
+                a.error ? 'bg-warn/10 text-warn' : 'bg-base-card text-text-secondary'
+              }`}
             >
               {a.previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -162,12 +224,15 @@ export function Composer({ onSend, disabled }: ComposerProps) {
                   className="h-5 w-5 rounded object-cover"
                 />
               ) : null}
-              <span className="max-w-[10rem] truncate">{a.file.name}</span>
+              <span className="max-w-[10rem] truncate">
+                {a.error ?? a.file.name}
+                {a.processing && ' \u2022 processing\u2026'}
+              </span>
               <button
                 type="button"
                 onClick={() => removeAttachment(a.id)}
                 aria-label={`Remove ${a.file.name}`}
-                className="text-text-secondary hover:text-text-primary"
+                className="shrink-0 text-current opacity-70 hover:opacity-100"
               >
                 ×
               </button>
@@ -230,7 +295,11 @@ export function Composer({ onSend, disabled }: ComposerProps) {
         <button
           type="button"
           onClick={handleSend}
-          disabled={disabled || (!text.trim() && attachments.length === 0)}
+          disabled={
+            disabled ||
+            (!text.trim() && attachments.length === 0) ||
+            attachments.some((a) => a.processing || a.error)
+          }
           aria-label="Send message"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg transition-opacity disabled:opacity-40"
         >

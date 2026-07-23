@@ -44,6 +44,9 @@ export async function GET(
       id: m._id.toString(),
       role: m.role,
       content: m.content,
+      images: (m.attachments ?? [])
+        .filter((a) => a.type === 'image' && a.dataUrl)
+        .map((a) => a.dataUrl),
     })),
   });
 }
