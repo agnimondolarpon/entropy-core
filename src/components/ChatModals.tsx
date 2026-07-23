@@ -182,3 +182,46 @@ export function DeleteConfirmModal({
     </div>
   );
 }
+
+interface LogoutConfirmModalProps {
+  open: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+export function LogoutConfirmModal({
+  open,
+  onCancel,
+  onConfirm,
+}: LogoutConfirmModalProps) {
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-6">
+      <div className="w-full max-w-sm rounded-2xl bg-base-card p-5">
+        <h2 className="mb-2 text-base font-medium text-text-primary">
+          Log out?
+        </h2>
+        <p className="mb-4 text-sm text-text-secondary">
+          You&rsquo;ll need to sign in again to access your chats.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-pill px-4 py-2 text-sm font-medium text-text-secondary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="rounded-pill bg-warn px-4 py-2 text-sm font-medium text-text-primary"
+          >
+            Log out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

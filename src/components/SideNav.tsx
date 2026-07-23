@@ -15,6 +15,7 @@ interface SideNavProps {
   onClose: () => void;
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
+  onOpenSettings: () => void;
   incognito: boolean;
   onToggleIncognito: () => void;
   activeChatId: string | null;
@@ -68,6 +69,7 @@ export function SideNav({
   onClose,
   onSelectChat,
   onNewChat,
+  onOpenSettings,
   incognito,
   onToggleIncognito,
   activeChatId,
@@ -190,11 +192,25 @@ export function SideNav({
         </div>
 
         <div className="flex items-center justify-between border-t border-base-border px-4 py-3">
-          <div
-            aria-hidden="true"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-base-card-hover text-sm font-medium text-text-primary"
-          >
-            {userInitial}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSettings();
+              }}
+              aria-label="Open Settings"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-base-card-hover text-sm font-medium text-text-primary transition-colors hover:bg-base-border"
+            >
+              {userInitial}
+            </button>
+            {/* Hardcoded to "Free" for now — no billing/plan data exists
+                yet (Billing card is a placeholder). A real `plan` field
+                and dynamic Pro/Plus label come later per a separate
+                instruction. */}
+            <span className="rounded-pill bg-base-card-hover px-2.5 py-1 text-xs font-medium text-text-secondary">
+              Free
+            </span>
           </div>
           <button
             type="button"

@@ -7,14 +7,13 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 6 — sidebar + chat management.**
-The hamburger button now opens a real side nav with a live Recents list
-(pulled from MongoDB). Once a conversation has messages, the top bar
-switches to New-chat + overflow-menu icons; the overflow menu wires up
-Rename, Star, Delete, and Share (generates a `/share/<id>` link — the
-public viewing page for that link lands in a later step). "Add to
-project" is present in the menu but is a no-op until Projects exists in
-Step 10.
+**Current stage: Step 7 — Settings + color theme system.**
+Tap your avatar at the bottom of the side nav to open `/settings`. The
+Appearance section's accent picker (6 swatches) and font style selector
+apply instantly and save to your account, so they persist across
+devices and sessions. Billing, Capabilities, Connectors, and
+Permissions are present but marked "Coming soon" — they're UI-only
+placeholders per the project's agreed scope.
 
 ## Setup (Termux or any local machine)
 
@@ -141,6 +140,72 @@ a menu with a working sign-out option.
 - Renaming, starring, and deleting all update the Recents list right
   away.
 
+### Trying Settings + the color theme system (Step 7)
+
+- Tap the avatar circle at the bottom of the side nav to open
+  `/settings`.
+- Tap **Appearance** to expand it, then tap any of the 6 accent
+  swatches — the send button, active toggles, and other accented
+  elements across the whole app should recolor immediately, not just
+  inside Settings.
+- Pick a **Font style** (Default/Serif/Monospace/Dyslexia-friendly) —
+  the whole app's body text should change typeface right away. Note:
+  "Dyslexia-friendly" is currently an approximation (wider letter/line
+  spacing on a plain sans-serif) rather than a bundled OpenDyslexic
+  font — see the note in `globals.css` if you want to swap in a real
+  dyslexia-friendly typeface later.
+- Refresh the page (or close and reopen the app) — your accent color
+  and font style should still be applied, since they're saved to your
+  account via `/api/settings`, not just held in memory.
+- Tap **Profile** to expand it, change the display name, tap Save —
+  this updates your name directly in Clerk.
+- Toggle **Voice** or **Haptic feedback** — both save immediately.
+  Haptic feedback has no visible effect on web (there's no vibration
+  API to hook into in a browser), but the toggle itself and its saved
+  state work correctly, ready for a future native wrapper.
+- Tap **Privacy** to see a simple stats readout (chat/message counts,
+  approximate storage used) — this stands in for the spec's on-device
+  storage meter, adapted to the fact that data lives in MongoDB here,
+  not on the device.
+- Tap **Shared links** to see every chat you've generated a share link
+  for, with **Copy link** and **Revoke** actions.
+- **Billing**, **Capabilities**, **Connectors**, and **Permissions**
+  show "Coming soon" and don't expand — these are the UI-only
+  placeholders agreed on early in this project.
+
+**Follow-up fix (still Step 7):** the avatar in the side nav now shows a
+"Free" plan badge next to it — hardcoded for now since there's no real
+billing/plan data yet; a proper `plan` field comes later as a separate
+change. Also, the button at the top-left of `/settings` was originally
+a leftover hamburger icon that acted as "back" — it's now a Home icon
+that takes you straight to a fresh new chat, which is what it visually
+implied it should do all along.
+
+**Second follow-up fix:** Log out now shows a confirmation dialog
+first, matching the same pattern as deleting a chat, instead of signing
+out immediately on tap. Separately, signing back in after logging out
+was landing back on whatever page triggered the logout (e.g. Settings)
+instead of the homepage — both `/sign-in` and `/sign-up` now pass
+`forceRedirectUrl="/"` so signing in always starts at a clean homepage
+regardless of any `redirect_url` query param Clerk's middleware may
+have attached.
+
+**Third follow-up fix:** the toggle switch went through several rounds
+of fixes for what turned out to be a stubborn bug — geometry overflow,
+then a position/color inversion, then the circle disappearing entirely
+in the "on" state. Code review never conclusively identified why the
+Tailwind-class-based version behaved differently at runtime than the
+source implied. Rather than keep guessing, the component was rebuilt
+using only inline styles (no Tailwind classes at all, including our
+custom `rounded-pill` utility) with named pixel constants and a
+travel-distance-based transform, verified by calculator. This removes
+every Tailwind-specific variable as a potential cause, even without
+having pinned down which one it was. If a toggle ever looks wrong
+again, the bug is almost certainly not in this file's own math (which
+is now about as unambiguous as CSS gets) — check for a parent element
+setting an unexpected `direction`, `transform`, or stacking context
+instead.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.
@@ -157,11 +222,11 @@ a menu with a working sign-out option.
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 14 (App Router), TypeScript |
+| Framework | Next.js 15 (App Router), TypeScript |
 | Styling | Tailwind CSS |
 | Database | MongoDB (Mongoose) — added Step 3 |
 | Auth | Clerk — added Step 2 |
-| AI | Grok API — added Step 5 |
+| AI | Groq API — added Step 5 |
 | Hosting | Vercel |
 
 ## Project structure
@@ -179,5 +244,5 @@ src/
 
 `.env.local` is gitignored. Never commit real API keys. If a key is ever
 pushed by accident, rotate it immediately in the provider's dashboard
-(Clerk / MongoDB Atlas / x.ai) — a git revert does not undo the exposure
-since the key was already visible in the pushed history.
+(Clerk / MongoDB Atlas / Groq console) — a git revert does not undo the
+exposure since the key was already visible in the pushed history.

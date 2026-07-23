@@ -22,6 +22,26 @@
     @apply font-sans antialiased;
   }
 
+  /* Settings → Appearance → Font style. Applied via a data attribute on
+     <html> (set client-side after loading the user's saved preference)
+     rather than a class, so it can't collide with Tailwind's own
+     font-* utility classes used elsewhere for one-off overrides. */
+  html[data-font-style='serif'] body {
+    font-family: var(--font-serif), Georgia, serif;
+  }
+  html[data-font-style='monospace'] body {
+    font-family: ui-monospace, 'SF Mono', 'Cascadia Code', monospace;
+  }
+  /* No bundled OpenDyslexic font yet (see README) — approximates the
+     readability goal with wider letter/line spacing on a plain
+     sans-serif, which is the documented fallback until a real
+     dyslexia-friendly typeface ships. */
+  html[data-font-style='dyslexic'] body {
+    font-family: Verdana, 'Trebuchet MS', sans-serif;
+    letter-spacing: 0.02em;
+    line-height: 1.7;
+  }
+
   /* Visible keyboard focus everywhere — quality floor, not optional */
   :focus-visible {
     outline: 2px solid var(--accent);

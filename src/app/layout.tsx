@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Fraunces, Inter } from 'next/font/google';
 import { ClerkProvider } from '@clerk/nextjs';
 import { dark } from '@clerk/themes';
+import { ThemeInitializer } from '@/components/ThemeInitializer';
 import './globals.css';
 
 // Serif for headings (spec: "serif-style font" for welcome heading,
@@ -55,7 +56,10 @@ export default function RootLayout({
       }}
     >
       <html lang="en" className={`${fraunces.variable} ${inter.variable}`}>
-        <body>{children}</body>
+        <body>
+          <ThemeInitializer />
+          {children}
+        </body>
       </html>
     </ClerkProvider>
   );

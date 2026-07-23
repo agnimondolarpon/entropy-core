@@ -3,7 +3,7 @@ import mongoose, { Schema, models, model } from 'mongoose';
 export interface IUser {
   clerkId: string; // Clerk's user.id — the single source of truth for identity
   accentColor: string; // hex value, one of the 6 spec swatches (default: Signal Amber)
-  fontStyle: 'default' | 'dyslexic' | 'large'; // Settings → Appearance → font style
+  fontStyle: 'default' | 'serif' | 'monospace' | 'dyslexic'; // Settings → Appearance → font style
   hapticsEnabled: boolean; // no-op on web, kept for parity with the spec's toggle
   voiceEnabled: boolean; // Settings → Voice
   createdAt: Date;
@@ -16,7 +16,7 @@ const UserSchema = new Schema<IUser>(
     accentColor: { type: String, default: '#E8935A' }, // Signal Amber, spec's default
     fontStyle: {
       type: String,
-      enum: ['default', 'dyslexic', 'large'],
+      enum: ['default', 'serif', 'monospace', 'dyslexic'],
       default: 'default',
     },
     hapticsEnabled: { type: Boolean, default: true },

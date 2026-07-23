@@ -44,3 +44,35 @@ export async function POST(
 
   return NextResponse.json({ shareId: chat.shareId });
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { userId: clerkId } = await auth();
+  if (!clerkId) {
+    return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  }
+
+  const { id } = await params;
+  await connectDB();
+
+  const user = await User.findOne({ clerkId });
+  if (!user) {
+    return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
+  }
+
+  const chat = await Chat.findOne({ _id: id, userId: user._id });
+  if (!chat) {
+    return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
+  }
+
+  // Setting shareId to undefined (not null) so the field goes back to
+  // genuinely absent — same reasoning as the Chat model fix from Step
+  // 5: a sparse unique index treats an explicit null as a real value,
+  // which would collide the next time any chat is unshared.
+  chat.shareId = undefined;
+  await chat.save();
+
+  return NextResponse.json({ revoked: true });
+}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useUser } from '@clerk/nextjs';
 import { TopBar } from '@/components/TopBar';
 import { WelcomeState } from '@/components/WelcomeState';
@@ -19,7 +20,9 @@ interface DisplayMessage {
   content: string;
 }
 
-export default function Home() {
+function HomeInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useUser();
   const userInitial =
     user?.firstName?.[0]?.toUpperCase() ??
@@ -51,6 +54,19 @@ export default function Home() {
     setStarred(false);
     setError(null);
   }
+
+  // Settings' Home button links here with ?newChat=1 — handles the case
+  // where this page was already mounted (Next.js can reuse it on
+  // client-side navigation) and a plain route push wouldn't otherwise
+  // clear an in-progress conversation. The param is stripped right
+  // after so a manual refresh doesn't keep wiping the chat.
+  useEffect(() => {
+    if (searchParams.get('newChat') === '1') {
+      resetToNewChat();
+      router.replace('/');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   async function handleSelectChat(id: string) {
     setIsLoadingChat(true);
@@ -220,6 +236,7 @@ export default function Home() {
         onClose={() => setNavOpen(false)}
         onSelectChat={handleSelectChat}
         onNewChat={resetToNewChat}
+        onOpenSettings={() => router.push('/settings')}
         incognito={incognito}
         onToggleIncognito={() => {
           setIncognito((v) => !v);
@@ -316,5 +333,17 @@ export default function Home() {
         onClose={() => setShareOpen(false)}
       />
     </main>
+  );
+}
+
+// useSearchParams() requires a Suspense boundary in the App Router (it
+// can suspend during prerendering) — this wrapper is boilerplate the
+// hook needs, not a loading state users will actually see in practice
+// since this page has no server data fetch to wait on.
+export default function Home() {
+  return (
+    <Suspense fallback={null}>
+      <HomeInner />
+    </Suspense>
   );
 }
