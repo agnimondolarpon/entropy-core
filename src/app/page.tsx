@@ -14,13 +14,17 @@ import {
   ShareModal,
 } from '@/components/ChatModals';
 import { useSpeechSynthesis } from '@/hooks/useSpeechSynthesis';
-import { SpeakerIcon, SpeakerOffIcon } from '@/components/icons';
+import { SpeakerIcon, SpeakerOffIcon, PaperclipCircleIcon } from '@/components/icons';
+import { parseThinkingResponse } from '@/lib/parseThinking';
+import { ThinkingBlock } from '@/components/ThinkingBlock';
+import { Markdown } from '@/components/Markdown';
 
 interface DisplayMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   images?: string[]; // data URLs — shown as thumbnails in the message bubble
+  documents?: string[]; // file names — shown as a small chip in the message bubble
 }
 
 function HomeInner() {
@@ -90,6 +94,7 @@ function HomeInner() {
           role: m.role,
           content: m.content,
           images: m.images,
+          documents: m.documents,
         }))
       );
       setIncognito(false); // a loaded chat, by definition, was persisted
@@ -107,10 +112,6 @@ function HomeInner() {
   ) {
     if (!text && attachments.length === 0) return;
 
-    // Only image attachments are sent to the backend for now — PDF/.docx
-    // text extraction is a later step, so document attachments are
-    // accepted in the composer (for UI completeness) but not yet wired
-    // into what actually reaches Groq.
     const imagePayload = attachments
       .filter((a) => a.kind === 'image' && a.processedDataUrl)
       .map((a) => ({
@@ -120,6 +121,15 @@ function HomeInner() {
         dataUrl: a.processedDataUrl,
       }));
 
+    const documentPayload = attachments
+      .filter((a) => a.kind === 'file' && a.extractedText)
+      .map((a) => ({
+        type: 'document' as const,
+        fileName: a.file.name,
+        mimeType: a.file.type || 'application/octet-stream',
+        extractedText: a.extractedText,
+      }));
+
     const userMessage: DisplayMessage = {
       id: `${Date.now()}-user`,
       role: 'user',
@@ -127,6 +137,7 @@ function HomeInner() {
       images: imagePayload
         .map((a) => a.dataUrl)
         .filter((url): url is string => Boolean(url)),
+      documents: documentPayload.map((a) => a.fileName),
     };
     setMessages((prev) => [...prev, userMessage]);
     setError(null);
@@ -141,7 +152,7 @@ function HomeInner() {
           message: text,
           incognito,
           modelId,
-          attachments: imagePayload,
+          attachments: [...imagePayload, ...documentPayload],
         }),
       });
 
@@ -300,53 +311,83 @@ function HomeInner() {
         </div>
       ) : hasMessages ? (
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-          {messages.map((m) => (
-            <div key={m.id} className={m.role === 'user' ? 'ml-auto max-w-[85%]' : 'mr-auto max-w-[85%]'}>
-              <div
-                className={
-                  m.role === 'user'
-                    ? 'rounded-2xl rounded-br-sm bg-base-card px-4 py-2.5 text-[15px] text-text-primary'
-                    : 'rounded-2xl rounded-bl-sm bg-transparent px-1 py-2.5 text-[15px] text-text-primary'
-                }
-              >
-                {m.images && m.images.length > 0 && (
-                  <div
-                    className={`mb-2 grid gap-1.5 ${
-                      m.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
-                    }`}
-                  >
-                    {m.images.map((src, i) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        key={i}
-                        src={src}
-                        alt="Attached"
-                        className="max-h-64 w-full rounded-xl object-cover"
-                      />
-                    ))}
-                  </div>
-                )}
-                {m.content && <div>{m.content}</div>}
-              </div>
-              {m.role === 'assistant' && tts.supported && (
-                <button
-                  type="button"
-                  onClick={() => tts.speak(m.content, m.id)}
-                  aria-label={
-                    tts.speakingId === m.id ? 'Stop reading aloud' : 'Read aloud'
+          {messages.map((m) => {
+            // Only assistant replies can contain a <think> block or
+            // markdown formatting worth parsing — user messages are
+            // whatever the person actually typed, shown as-is.
+            const parsed =
+              m.role === 'assistant' ? parseThinkingResponse(m.content) : null;
+
+            return (
+              <div key={m.id} className={m.role === 'user' ? 'ml-auto max-w-[85%]' : 'mr-auto max-w-[85%]'}>
+                <div
+                  className={
+                    m.role === 'user'
+                      ? 'rounded-2xl rounded-br-sm bg-base-card px-4 py-2.5 text-[15px] text-text-primary'
+                      : 'rounded-2xl rounded-bl-sm bg-transparent px-1 py-2.5'
                   }
-                  aria-pressed={tts.speakingId === m.id}
-                  className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-base-card hover:text-text-primary"
                 >
-                  {tts.speakingId === m.id ? (
-                    <SpeakerOffIcon className="h-4 w-4" />
-                  ) : (
-                    <SpeakerIcon className="h-4 w-4" />
+                  {m.images && m.images.length > 0 && (
+                    <div
+                      className={`mb-2 grid gap-1.5 ${
+                        m.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                      }`}
+                    >
+                      {m.images.map((src, i) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={i}
+                          src={src}
+                          alt="Attached"
+                          className="max-h-64 w-full rounded-xl object-cover"
+                        />
+                      ))}
+                    </div>
                   )}
-                </button>
-              )}
-            </div>
-          ))}
+                  {m.documents && m.documents.length > 0 && (
+                    <div className="mb-2 flex flex-col gap-1.5">
+                      {m.documents.map((name, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center gap-2 rounded-xl bg-base-card-hover px-3 py-2 text-xs text-text-secondary"
+                        >
+                          <PaperclipCircleIcon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{name}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {m.role === 'user' ? (
+                    m.content && <div>{m.content}</div>
+                  ) : (
+                    <>
+                      {parsed?.thinking && (
+                        <ThinkingBlock thinking={parsed.thinking} />
+                      )}
+                      {parsed?.answer && <Markdown content={parsed.answer} />}
+                    </>
+                  )}
+                </div>
+                {m.role === 'assistant' && tts.supported && (
+                  <button
+                    type="button"
+                    onClick={() => tts.speak(parsed?.answer ?? m.content, m.id)}
+                    aria-label={
+                      tts.speakingId === m.id ? 'Stop reading aloud' : 'Read aloud'
+                    }
+                    aria-pressed={tts.speakingId === m.id}
+                    className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-base-card hover:text-text-primary"
+                  >
+                    {tts.speakingId === m.id ? (
+                      <SpeakerOffIcon className="h-4 w-4" />
+                    ) : (
+                      <SpeakerIcon className="h-4 w-4" />
+                    )}
+                  </button>
+                )}
+              </div>
+            );
+          })}
           {isSending && (
             <div className="mr-auto max-w-[85%] rounded-2xl rounded-bl-sm px-1 py-2.5 text-[15px] text-text-secondary">
               Thinking…

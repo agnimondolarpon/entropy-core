@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { PlusIcon, MicIcon, ArrowUpIcon } from './icons';
+import { PlusIcon, MicIcon, ArrowUpIcon, PaperclipCircleIcon } from './icons';
 import { AttachMenu } from './AttachMenu';
 import { ModelSelector } from './ModelSelector';
 import {
@@ -22,6 +22,7 @@ export interface PendingAttachment {
   processing: boolean;
   error?: string;
   processedDataUrl?: string; // set once resize/compress finishes (images only)
+  extractedText?: string; // set once server-side extraction finishes (documents only)
 }
 
 interface ComposerProps {
@@ -37,6 +38,48 @@ interface ComposerProps {
 // height (spec Section 1). Capped so a huge paste doesn't push the send
 // button off-screen — beyond this height the textarea scrolls instead.
 const MAX_TEXTAREA_HEIGHT_PX = 200;
+
+async function extractDocumentText(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  // "Failed to fetch" (a TypeError thrown by fetch() itself, before any
+  // HTTP response exists) usually means a dropped connection rather
+  // than anything the server did — retried once after a short delay
+  // rather than failing immediately, since this project's dev network
+  // has shown exactly this kind of transient flakiness before (see the
+  // Step 1/2 npm install retries in the README).
+  const attempt = async (): Promise<string> => {
+    const res = await fetch('/api/extract-document', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data?.error ?? 'Could not extract text from this file.');
+    }
+
+    return data.text as string;
+  };
+
+  try {
+    return await attempt();
+  } catch (err) {
+    const isNetworkError = err instanceof TypeError;
+    if (!isNetworkError) throw err; // a real server-reported error — don't retry, just surface it
+
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    try {
+      return await attempt();
+    } catch {
+      throw new Error(
+        'Network connection dropped while uploading. Check your connection and try attaching the file again.'
+      );
+    }
+  }
+}
 
 export function Composer({ onSend, disabled }: ComposerProps) {
   const [text, setText] = useState('');
@@ -99,7 +142,7 @@ export function Composer({ onSend, disabled }: ComposerProps) {
         file,
         previewUrl: kind === 'image' ? URL.createObjectURL(file) : undefined,
         kind,
-        processing: kind === 'image', // documents don't need client-side processing
+        processing: true, // both images and documents resolve asynchronously
       })
     );
 
@@ -115,32 +158,39 @@ export function Composer({ onSend, disabled }: ComposerProps) {
       }
     }
 
-    if (kind === 'image') {
-      for (const attachment of newAttachments) {
-        processImageForUpload(attachment.file)
-          .then((processed) => {
-            setAttachments((prev) =>
-              prev.map((a) =>
-                a.id === attachment.id
-                  ? { ...a, processing: false, processedDataUrl: processed.dataUrl }
-                  : a
-              )
-            );
-          })
-          .catch((err) => {
-            const message =
-              err instanceof HeicNotSupportedError
-                ? err.message
-                : 'Could not process this image.';
-            setAttachments((prev) =>
-              prev.map((a) =>
-                a.id === attachment.id
-                  ? { ...a, processing: false, error: message }
-                  : a
-              )
-            );
-          });
-      }
+    for (const attachment of newAttachments) {
+      const task =
+        kind === 'image'
+          ? processImageForUpload(attachment.file).then((processed) => ({
+              processedDataUrl: processed.dataUrl,
+            }))
+          : extractDocumentText(attachment.file).then((extractedText) => ({
+              extractedText,
+            }));
+
+      task
+        .then((result) => {
+          setAttachments((prev) =>
+            prev.map((a) =>
+              a.id === attachment.id ? { ...a, processing: false, ...result } : a
+            )
+          );
+        })
+        .catch((err) => {
+          const message =
+            err instanceof HeicNotSupportedError
+              ? err.message
+              : err instanceof Error
+              ? err.message
+              : `Could not process this ${kind === 'image' ? 'image' : 'file'}.`;
+          setAttachments((prev) =>
+            prev.map((a) =>
+              a.id === attachment.id
+                ? { ...a, processing: false, error: message }
+                : a
+            )
+          );
+        });
     }
   }
 
@@ -223,6 +273,8 @@ export function Composer({ onSend, disabled }: ComposerProps) {
                   alt=""
                   className="h-5 w-5 rounded object-cover"
                 />
+              ) : a.kind === 'file' ? (
+                <PaperclipCircleIcon className="h-4 w-4 shrink-0" />
               ) : null}
               <span className="max-w-[10rem] truncate">
                 {a.error ?? a.file.name}

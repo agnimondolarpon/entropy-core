@@ -49,13 +49,32 @@ function buildCurrentTurnContent(
   supportsImages: boolean
 ): string | GroqContentBlock[] {
   const images = attachments.filter((a) => a.type === 'image' && a.dataUrl);
+  const documents = attachments.filter(
+    (a) => a.type === 'document' && a.extractedText
+  );
+
+  // Document text becomes part of the plain-text portion of the
+  // message — prefixed so the model can tell "here's a file the user
+  // attached" apart from what they actually typed, even when both are
+  // present in the same turn.
+  const textWithDocuments = documents.length
+    ? [
+        message,
+        ...documents.map(
+          (d) =>
+            `--- Attached file: ${d.fileName} ---\n${d.extractedText}\n--- End of ${d.fileName} ---`
+        ),
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    : message;
 
   if (images.length === 0 || !supportsImages) {
-    return message || '(no text)';
+    return textWithDocuments || '(no text)';
   }
 
   const blocks: GroqContentBlock[] = [];
-  if (message) blocks.push({ type: 'text', text: message });
+  if (textWithDocuments) blocks.push({ type: 'text', text: textWithDocuments });
   for (const img of images) {
     blocks.push({ type: 'image_url', image_url: { url: img.dataUrl as string } });
   }
@@ -68,14 +87,26 @@ function historyMessageToGroqContent(m: {
   attachments?: IAttachment[];
 }): string {
   const hasImage = m.attachments?.some((a) => a.type === 'image');
+  const documentNames = (m.attachments ?? [])
+    .filter((a) => a.type === 'document')
+    .map((a) => a.fileName);
+
+  const notes: string[] = [];
   if (hasImage) {
-    // Stand-in for a previously-sent image — keeps the model aware an
-    // image was part of this turn without re-transmitting it.
-    return m.content
-      ? `${m.content}\n[User previously attached an image in this message.]`
-      : '[User attached an image in this message.]';
+    notes.push('User previously attached an image in this message.');
   }
-  return m.content;
+  if (documentNames.length > 0) {
+    // Unlike images, we don't re-send extracted document text on every
+    // follow-up turn either — same reasoning (avoid unbounded prompt
+    // growth), but the filename stand-in still lets the model recall
+    // "a file called X was shared here" if the user references it later.
+    notes.push(
+      `User previously attached ${documentNames.length === 1 ? 'a file' : 'files'}: ${documentNames.join(', ')}.`
+    );
+  }
+
+  if (notes.length === 0) return m.content;
+  return m.content ? `${m.content}\n[${notes.join(' ')}]` : `[${notes.join(' ')}]`;
 }
 
 interface ChatRequestBody {
@@ -188,19 +219,40 @@ export async function POST(req: NextRequest) {
   // Pull prior turns so Groq has context beyond just this one message.
   // Capped at the most recent 20 messages — enough continuity for a
   // normal conversation without the prompt growing unbounded as a chat
-  // gets long. The most recent user message (the one we just saved) is
-  // re-sent below with its real image content rather than the history
-  // stand-in text, since this is the turn actually being answered.
-  const history = await Message.find({ chatId: chat._id })
-    .sort({ createdAt: 1 })
+  // gets long. Sorted descending + limited + reversed (rather than
+  // sorted ascending + limited) specifically to get the most RECENT 20
+  // messages — the ascending+limit version would silently return the
+  // OLDEST 20 messages in any conversation longer than 20 turns, which
+  // is backwards from what "recent context" should mean.
+  const recentDescending = await Message.find({ chatId: chat._id })
+    .sort({ createdAt: -1 })
     .limit(20)
     .lean();
+  const history = recentDescending.reverse(); // back to chronological order
 
   const priorMessages = history.slice(0, -1); // everything except the one we just created
 
+  // Defense in depth against Groq's tokens-per-minute limit. Sized
+  // together with DOCUMENT_MAX_CHARS in /api/extract-document/route.ts
+  // so that even the worst case — a maximum-length document AND a full
+  // 20-message history in the same request — stays within an 8,000 TPM
+  // budget once the system prompt and the model's own response tokens
+  // are accounted for too. This is a rough character-based heuristic,
+  // not an exact token count — deliberately conservative so it trims
+  // before hitting the actual limit rather than after.
+  const HISTORY_CHAR_BUDGET = Number(process.env.HISTORY_CHAR_BUDGET) || 8_000;
+  let historyChars = 0;
+  const trimmedPriorMessages = [];
+  for (let i = priorMessages.length - 1; i >= 0; i--) {
+    const contentLength = priorMessages[i].content?.length ?? 0;
+    if (historyChars + contentLength > HISTORY_CHAR_BUDGET) break;
+    historyChars += contentLength;
+    trimmedPriorMessages.unshift(priorMessages[i]);
+  }
+
   const groqMessages: GroqMessage[] = [
     { role: 'system', content: SYSTEM_PROMPT },
-    ...priorMessages.map((m) => ({
+    ...trimmedPriorMessages.map((m) => ({
       role: m.role as 'user' | 'assistant',
       content: historyMessageToGroqContent(m),
     })),

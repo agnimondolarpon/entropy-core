@@ -47,6 +47,9 @@ export async function GET(
       images: (m.attachments ?? [])
         .filter((a) => a.type === 'image' && a.dataUrl)
         .map((a) => a.dataUrl),
+      documents: (m.attachments ?? [])
+        .filter((a) => a.type === 'document')
+        .map((a) => a.fileName),
     })),
   });
 }

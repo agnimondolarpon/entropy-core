@@ -7,14 +7,12 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 8 — voice output + image attachments.**
-Assistant replies can be read aloud (tap the speaker icon under a
-message). Attaching a photo auto-switches the model to "Banana Vision"
-— Groq's only vision-capable model at the time of writing is a preview
-model, not production-recommended, which is disclosed in the model
-picker. Images are resized/compressed client-side before upload; HEIC
-photos are rejected with a clear message since browsers can't decode
-that format. PDF/.docx text extraction is still a later step.
+**Current stage: Step 9 — PDF/.docx attachments.**
+Attach a PDF or .docx via **+ → Add file** and its text is extracted
+server-side (`/api/extract-document`, using `pdf-parse` / `mammoth`)
+and shown as a removable chip while processing. Only the extracted
+plain text is ever stored or sent to Groq — the original file itself
+is never uploaded to storage or kept anywhere after extraction.
 
 ## Setup (Termux or any local machine)
 
@@ -263,6 +261,90 @@ user's message bubble immediately, and `/api/chats/[id]/messages` now
 includes each message's attached image data so reopening a past
 conversation shows the photos again, not just the text.
 
+**Second follow-up fix:** Banana Vision (and potentially other
+reasoning-style models later) prepends its raw response with a
+`<think>...</think>` block, and the reply also contains real markdown
+(`**bold**`, bullet lists, headings) that was rendering as literal
+asterisks and dashes instead of formatted text — both made replies look
+garbled. Fixed with two additions: `src/lib/parseThinking.ts` splits
+the `<think>` block from the actual answer, and `ThinkingBlock.tsx`
+renders it as a collapsed "Thought for a moment" toggle (expand to read
+the reasoning), similar to Claude's extended thinking UI. The answer
+itself now renders through `Markdown.tsx` (`react-markdown` +
+`remark-gfm`), so formatting actually displays as intended. The
+read-aloud button now reads only the final answer, not the internal
+reasoning.
+
+**Third follow-up fix:** the expanded thinking-block content itself was
+still plain, unformatted text (just wrapped with `whitespace-pre-wrap`)
+even after the answer above it got proper markdown rendering — if the
+model's reasoning also uses bold/lists/numbered steps (which it
+regularly does), that content was still showing raw asterisks and
+dashes. `Markdown.tsx` now takes a `variant` prop (`'default'` for the
+main answer, `'muted'` for secondary content); `ThinkingBlock` uses the
+muted variant, so thinking content gets the same formatting as the
+answer, just visually smaller and de-emphasized to keep the visual
+hierarchy between "what the model concluded" and "how it got there."
+
+### Trying PDF/.docx attachments (Step 9)
+
+- Tap **+ → Add file**, pick a PDF or .docx with real text content. The
+  composer shows it as a chip with "processing…" while the server
+  extracts its text, then settles to just the filename once done.
+- Send a message referencing the file (e.g. "summarize this") — the
+  reply should actually reflect the document's content, confirming the
+  extracted text reached Groq.
+- Try a **scanned/image-only PDF** (no selectable text) — you should
+  get a clear error in the composer rather than a silent empty
+  extraction.
+- Try a file **over 4MB** — you should get a clear size-limit error.
+- Reopen the chat from Recents — the document chip (filename only, no
+  re-extraction) should still be there in the transcript.
+- **What's intentionally not implemented:** the original PDF/.docx file
+  is never stored anywhere, on the server or in MongoDB — only the
+  extracted plain text. If you need the original file preserved (not
+  just its text), that's a different feature (file storage) than what
+  this step builds.
+- **Known limitation:** `pdf-parse`'s extraction quality varies with
+  how the PDF was produced — text-based PDFs (exported from Word,
+  Google Docs, etc.) extract cleanly; PDFs with complex multi-column
+  layouts or heavy custom fonts may extract with garbled spacing or
+  missing characters. This is a limitation of the underlying library,
+  not a bug in the integration.
+
+**Follow-up fix:** document uploads could fail with a generic "Failed
+to fetch" browser error and no corresponding error in the dev server
+terminal — a sign the connection dropped before the server responded,
+not a server-side bug. Two changes address this: the extraction route
+now explicitly declares `runtime = 'nodejs'` and `maxDuration = 30`
+rather than relying on Vercel's inference (pdf-parse/mammoth need
+Node's APIs, and a misdetected runtime can fail in a way that's
+indistinguishable from a dropped connection from the client's point of
+view); and the client now retries once automatically after a network-
+level failure before surfacing an error, since Termux's network has
+shown this kind of transient flakiness in earlier steps of this
+project too (see the npm install retries above).
+
+**Second follow-up fix (the real cause of "Failed to fetch" for this
+particular file):** the actual problem wasn't network flakiness at all
+— the dev server terminal showed Groq's own error clearly:
+`Request too large... on tokens per minute (TPM): Limit 8000, Requested
+9377`. The extracted document text was being capped at 50,000
+characters (~12,500 tokens), which alone exceeded an 8,000 TPM account
+limit before the system prompt or conversation history were even
+added. Fixed by lowering the cap to `DOCUMENT_MAX_CHARS` (default
+19,000) and adding a matching `HISTORY_CHAR_BUDGET` (default 8,000) in
+`/api/chat/route.ts` — the two are sized together so their **combined**
+worst case (a maxed-out document attached to a maxed-out 20-message
+history) still fits within 8,000 TPM once the system prompt and the
+model's response tokens are accounted for. Both are configurable via
+`.env.local` for accounts with a higher TPM tier. While fixing this,
+also caught and fixed a related latent bug in the history query: it was
+sorting ascending then limiting, which returns the OLDEST 20 messages
+in any conversation longer than 20 turns rather than the most recent
+20 — backwards from what "recent context" should mean. Now sorts
+descending, limits, then reverses back to chronological order.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.
@@ -284,6 +366,7 @@ conversation shows the photos again, not just the text.
 | Database | MongoDB (Mongoose) — added Step 3 |
 | Auth | Clerk — added Step 2 |
 | AI | Groq API — text model added Step 5, vision model added Step 8 |
+| Document extraction | `pdf-parse` + `mammoth` (Vercel serverless function) — added Step 9 |
 | Hosting | Vercel |
 
 ## Project structure
