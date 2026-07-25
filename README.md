@@ -417,6 +417,18 @@ browsers without `color-mix()` support, since CSS keeps the last
 property value it understands rather than failing the whole
 declaration.
 
+**Fifth follow-up fix:** the background texture above wasn't actually
+what was being asked for — the follow-up screenshot showed messages
+gently fading to transparent right where they meet the fixed top bar
+and composer, rather than getting clipped at a hard edge. That's a
+different technique (a `mask-image` gradient on the scrollable message
+container, not a background texture) and is now applied to the message
+list: content fades out over the top/bottom ~32px as it scrolls behind
+the fixed header and footer. Both the unprefixed `mask-image` and
+`-webkit-mask-image` are set, since Chrome only reached full
+(unprefixed-safe) support at version 120 — before that, and on Safari
+for a long stretch too, only the prefixed property worked.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.

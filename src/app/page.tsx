@@ -377,7 +377,23 @@ function HomeInner() {
           <p className="text-sm text-text-secondary">Loading conversation…</p>
         </div>
       ) : hasMessages ? (
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <div
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4"
+          style={{
+            // Fades message content to transparent over the top/bottom
+            // ~32px rather than clipping it hard at the exact pixel
+            // where it meets the fixed top bar / composer — this is
+            // what makes a message look like it's gently dissolving
+            // out of view on scroll instead of being cut off abruptly.
+            // -webkit- prefix included since this property still needs
+            // it on several mobile browsers even where the unprefixed
+            // version also works.
+            WebkitMaskImage:
+              'linear-gradient(to bottom, transparent 0, black 32px, black calc(100% - 32px), transparent 100%)',
+            maskImage:
+              'linear-gradient(to bottom, transparent 0, black 32px, black calc(100% - 32px), transparent 100%)',
+          }}
+        >
           {messages.map((m) => {
             // Only assistant replies can contain a <think> block or
             // markdown formatting worth parsing — user messages are
