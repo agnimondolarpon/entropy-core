@@ -429,6 +429,24 @@ the fixed header and footer. Both the unprefixed `mask-image` and
 (unprefixed-safe) support at version 120 — before that, and on Safari
 for a long stretch too, only the prefixed property worked.
 
+**Sixth follow-up fix:** the first real Vercel deployment failed at
+the build step with a TypeScript error in `/api/chat/route.ts` —
+`historyMessageToGroqContent(m)` was passed a raw Mongoose `.lean()`
+document directly, whose compiler-generated type
+(`FlattenMaps<any> & Required<{...}>`) didn't satisfy the function's
+plain object parameter type, even though the actual fields lined up at
+runtime. This never surfaced in `pnpm run dev` because Next.js dev mode
+doesn't hard-fail on type errors the way a production build
+(`next build`, what Vercel runs) does — dev mode shows them as a
+non-blocking overlay and keeps running. Fixed by explicitly
+destructuring just the three fields the function needs
+(`role`, `content`, `attachments`) into a fresh plain object at the
+call site, rather than passing the whole Mongoose document through.
+Checked every other `.lean()` usage in the codebase for the same
+pattern — all of them use the result inline in a `.map()` rather than
+passing it to a separately-typed function, so this appears to have
+been the only place the bug existed.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.

@@ -254,7 +254,11 @@ export async function POST(req: NextRequest) {
     { role: 'system', content: SYSTEM_PROMPT },
     ...trimmedPriorMessages.map((m) => ({
       role: m.role as 'user' | 'assistant',
-      content: historyMessageToGroqContent(m),
+      content: historyMessageToGroqContent({
+        role: m.role,
+        content: m.content,
+        attachments: m.attachments as IAttachment[] | undefined,
+      }),
     })),
     { role: 'user', content: currentTurnContent },
   ];
