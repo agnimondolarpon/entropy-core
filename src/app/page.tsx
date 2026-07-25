@@ -323,7 +323,10 @@ function HomeInner() {
   const hasActiveChat = hasMessages || Boolean(chatId);
 
   return (
-    <main className="flex min-h-screen flex-col">
+    <main
+      className="flex h-screen flex-col overflow-hidden"
+      style={{ height: '100dvh' }}
+    >
       <SideNav
         open={navOpen}
         onClose={() => setNavOpen(false)}
@@ -370,11 +373,11 @@ function HomeInner() {
       />
 
       {isLoadingChat ? (
-        <div className="flex flex-1 items-center justify-center">
+        <div className="flex min-h-0 flex-1 items-center justify-center">
           <p className="text-sm text-text-secondary">Loading conversation…</p>
         </div>
       ) : hasMessages ? (
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           {messages.map((m) => {
             // Only assistant replies can contain a <think> block or
             // markdown formatting worth parsing — user messages are
@@ -463,12 +466,12 @@ function HomeInner() {
       )}
 
       {error && (
-        <div className="mx-4 mb-2 rounded-xl bg-warn/10 px-3 py-2 text-xs text-warn">
+        <div className="mx-4 mb-2 shrink-0 rounded-xl bg-warn/10 px-3 py-2 text-xs text-warn">
           {error}
         </div>
       )}
 
-      <div className="px-4 pb-4">
+      <div className="shrink-0 bg-base-bg px-4 pb-4">
         <Composer onSend={handleSend} disabled={isSending || isLoadingChat} />
       </div>
 

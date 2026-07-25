@@ -20,6 +20,45 @@
 
   body {
     @apply font-sans antialiased;
+    /* Subtle texture instead of a completely flat background — two
+       very low-opacity accent-color glows anchored to opposite
+       corners. Kept faint enough to read as "depth", not as a visible
+       colored patch. background-attachment: fixed keeps the glows
+       anchored to the viewport rather than scrolling with page
+       content, so they don't create a visible seam as message lists
+       scroll past them.
+
+       Two declarations are given on purpose: the first (rgba, fixed
+       to Signal Amber) is what browsers without color-mix() support
+       will use, since CSS simply keeps the last property value it
+       understands and ignores declarations it can't parse. The second
+       (color-mix()) overrides it in the ~91% of browsers that support
+       it as of this writing, and additionally scales with whatever
+       accent color the user has picked via Settings → Appearance
+       instead of being hardcoded to one color. */
+    background-image:
+      radial-gradient(
+        ellipse 900px 600px at 15% -10%,
+        rgba(232, 147, 90, 0.07),
+        transparent 60%
+      ),
+      radial-gradient(
+        ellipse 900px 600px at 85% 110%,
+        rgba(232, 147, 90, 0.05),
+        transparent 60%
+      );
+    background-image:
+      radial-gradient(
+        ellipse 900px 600px at 15% -10%,
+        color-mix(in srgb, var(--accent, #e8935a) 7%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        ellipse 900px 600px at 85% 110%,
+        color-mix(in srgb, var(--accent, #e8935a) 5%, transparent),
+        transparent 60%
+      );
+    background-attachment: fixed;
   }
 
   /* Settings → Appearance → Font style. Applied via a data attribute on

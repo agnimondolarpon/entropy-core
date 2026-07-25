@@ -389,6 +389,34 @@ JavaScript string literal; as bare JSX text they'd have rendered as the
 literal six characters `\u2026` instead of an ellipsis. Fixed by using
 the real character directly (`…`) everywhere it appeared in JSX text.
 
+**Third follow-up fix:** the top bar (hamburger/new-chat/overflow) and
+the composer at the bottom were scrolling away with the rest of the
+page in a long conversation, instead of staying fixed in place while
+only the messages scrolled underneath. Root cause: the outer `<main>`
+used `min-h-screen`, which grows to fit however tall the content gets
+— so the "fixed" header and footer were never actually fixed, they
+were just at the top and bottom of an ever-taller page. Fixed by
+locking `<main>` to exactly the viewport height (`h-screen`, with a
+`100dvh` inline-style override for mobile browsers whose visible
+viewport shrinks/grows as the URL bar shows and hides) with
+`overflow-hidden`, marking the top bar and composer `shrink-0` so
+flexbox never compresses them, and adding `min-h-0` to the scrollable
+message area — a flexbox-specific requirement for `flex-1` +
+`overflow-y-auto` to actually scroll instead of the item growing to
+fit its content anyway.
+
+**Fourth follow-up fix:** the background was a single flat color with
+no depth, per feedback that it read as too plain compared to
+reference apps. `globals.css` now adds two very faint radial-gradient
+glows (Signal Amber at ~5-7% opacity) anchored to opposite corners of
+the viewport — subtle enough to read as texture rather than a visible
+color patch, and tied to the user's chosen accent color via
+`color-mix()` so it stays coherent if they change it in Settings →
+Appearance. An `rgba()` fallback is declared first for the ~9% of
+browsers without `color-mix()` support, since CSS keeps the last
+property value it understands rather than failing the whole
+declaration.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.

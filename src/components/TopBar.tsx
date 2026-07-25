@@ -22,7 +22,7 @@ export function TopBar({
   overflowSlot,
 }: TopBarProps) {
   return (
-    <div className="flex items-center justify-between px-4 py-3">
+    <div className="flex shrink-0 items-center justify-between bg-base-bg px-4 py-3">
       {/* Hamburger stays in the same top-left position in both states,
           per spec ("The hamburger icon on the top-left stays exactly
           where it was."). */}
