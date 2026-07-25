@@ -225,3 +225,90 @@ export function LogoutConfirmModal({
     </div>
   );
 }
+
+interface ProjectOption {
+  id: string;
+  name: string;
+}
+
+interface AddToProjectModalProps {
+  open: boolean;
+  projects: ProjectOption[] | null; // null while loading
+  currentProjectId: string | null;
+  onClose: () => void;
+  onSelect: (projectId: string | null) => void;
+  onCreateNew: () => void;
+}
+
+export function AddToProjectModal({
+  open,
+  projects,
+  currentProjectId,
+  onClose,
+  onSelect,
+  onCreateNew,
+}: AddToProjectModalProps) {
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-6">
+      <div className="w-full max-w-sm rounded-2xl bg-base-card p-5">
+        <h2 className="mb-3 text-base font-medium text-text-primary">
+          Add to project
+        </h2>
+
+        {projects === null ? (
+          <p className="py-4 text-center text-sm text-text-secondary">
+            Loading…
+          </p>
+        ) : projects.length === 0 ? (
+          <p className="py-4 text-center text-sm text-text-secondary">
+            You don&rsquo;t have any projects yet.
+          </p>
+        ) : (
+          <ul className="max-h-64 space-y-1 overflow-y-auto">
+            {currentProjectId && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onSelect(null)}
+                  className="block w-full rounded-xl px-3 py-2.5 text-left text-sm text-warn hover:bg-base-card-hover"
+                >
+                  Remove from current project
+                </button>
+              </li>
+            )}
+            {projects.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(p.id)}
+                  className={`block w-full truncate rounded-xl px-3 py-2.5 text-left text-sm hover:bg-base-card-hover ${
+                    p.id === currentProjectId ? 'text-accent' : 'text-text-primary'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <button
+          type="button"
+          onClick={onCreateNew}
+          className="mt-3 w-full rounded-pill bg-base-card-hover px-4 py-2.5 text-sm font-medium text-text-primary"
+        >
+          + New project
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-2 w-full rounded-pill px-4 py-2 text-sm font-medium text-text-secondary"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}

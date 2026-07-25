@@ -12,6 +12,7 @@ import {
   RenameModal,
   DeleteConfirmModal,
   ShareModal,
+  AddToProjectModal,
 } from '@/components/ChatModals';
 import { useSpeechSynthesis } from '@/hooks/useSpeechSynthesis';
 import { SpeakerIcon, SpeakerOffIcon, PaperclipCircleIcon } from '@/components/icons';
@@ -41,6 +42,11 @@ function HomeInner() {
   const [chatId, setChatId] = useState<string | null>(null);
   const [chatTitle, setChatTitle] = useState('New chat');
   const [starred, setStarred] = useState(false);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [addToProjectOpen, setAddToProjectOpen] = useState(false);
+  const [projectOptions, setProjectOptions] = useState<
+    { id: string; name: string }[] | null
+  >(null);
   const [isSending, setIsSending] = useState(false);
   const [isLoadingChat, setIsLoadingChat] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,17 +66,25 @@ function HomeInner() {
     setChatId(null);
     setChatTitle('New chat');
     setStarred(false);
+    setProjectId(null);
     setError(null);
   }
 
-  // Settings' Home button links here with ?newChat=1 — handles the case
-  // where this page was already mounted (Next.js can reuse it on
-  // client-side navigation) and a plain route push wouldn't otherwise
-  // clear an in-progress conversation. The param is stripped right
-  // after so a manual refresh doesn't keep wiping the chat.
+  // Settings' Home button links here with ?newChat=1, and a Project's
+  // chat list links here with ?chatId=<id> — handles both cases where
+  // this page was already mounted (Next.js can reuse it on client-side
+  // navigation) and a plain route push wouldn't otherwise update the
+  // visible conversation. The param is stripped right after so a
+  // manual refresh doesn't keep re-triggering it.
   useEffect(() => {
     if (searchParams.get('newChat') === '1') {
       resetToNewChat();
+      router.replace('/');
+      return;
+    }
+    const chatIdParam = searchParams.get('chatId');
+    if (chatIdParam) {
+      handleSelectChat(chatIdParam);
       router.replace('/');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,6 +102,7 @@ function HomeInner() {
       setChatId(data.chat.id);
       setChatTitle(data.chat.title);
       setStarred(data.chat.starred);
+      setProjectId(data.chat.projectId ?? null);
       setMessages(
         data.messages.map((m: DisplayMessage) => ({
           id: m.id,
@@ -255,6 +270,55 @@ function HomeInner() {
     }
   }
 
+  async function handleOpenAddToProject() {
+    setAddToProjectOpen(true);
+    if (projectOptions !== null) return; // already loaded this session
+    try {
+      const res = await fetch('/api/projects');
+      const data = await res.json();
+      setProjectOptions(data.projects ?? []);
+    } catch {
+      setProjectOptions([]);
+    }
+  }
+
+  async function handleSelectProject(newProjectId: string | null) {
+    setAddToProjectOpen(false);
+    if (!chatId) return; // shouldn't happen — overflow menu only shows once a chat exists
+    const previous = projectId;
+    setProjectId(newProjectId);
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: newProjectId }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      setProjectId(previous);
+      setError('Could not update project.');
+    }
+  }
+
+  async function handleCreateProjectFromModal() {
+    const name = window.prompt('Project name');
+    const trimmed = name?.trim();
+    if (!trimmed) return;
+    try {
+      const res = await fetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error();
+      setProjectOptions((prev) => [{ id: data.id, name: data.name }, ...(prev ?? [])]);
+      handleSelectProject(data.id); // assign the chat right away — the whole point of creating it here
+    } catch {
+      setError('Could not create project.');
+    }
+  }
+
   const hasMessages = messages.length > 0;
   const hasActiveChat = hasMessages || Boolean(chatId);
 
@@ -266,6 +330,8 @@ function HomeInner() {
         onSelectChat={handleSelectChat}
         onNewChat={resetToNewChat}
         onOpenSettings={() => router.push('/settings')}
+        onOpenProjects={() => router.push('/projects')}
+        onOpenLibrary={() => router.push('/library')}
         incognito={incognito}
         onToggleIncognito={() => {
           setIncognito((v) => !v);
@@ -296,9 +362,7 @@ function HomeInner() {
             starred={starred}
             onShare={handleShare}
             onRename={() => setRenameOpen(true)}
-            onAddToProject={() => {
-              /* Projects feature lands in Step 10 */
-            }}
+            onAddToProject={handleOpenAddToProject}
             onToggleStar={handleToggleStar}
             onDelete={() => setDeleteOpen(true)}
           />
@@ -425,6 +489,14 @@ function HomeInner() {
         shareUrl={shareUrl}
         loading={shareLoading}
         onClose={() => setShareOpen(false)}
+      />
+      <AddToProjectModal
+        open={addToProjectOpen}
+        projects={projectOptions}
+        currentProjectId={projectId}
+        onClose={() => setAddToProjectOpen(false)}
+        onSelect={handleSelectProject}
+        onCreateNew={handleCreateProjectFromModal}
       />
     </main>
   );

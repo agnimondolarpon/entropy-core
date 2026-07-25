@@ -16,6 +16,8 @@ interface SideNavProps {
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onOpenSettings: () => void;
+  onOpenProjects: () => void;
+  onOpenLibrary: () => void;
   incognito: boolean;
   onToggleIncognito: () => void;
   activeChatId: string | null;
@@ -70,6 +72,8 @@ export function SideNav({
   onSelectChat,
   onNewChat,
   onOpenSettings,
+  onOpenProjects,
+  onOpenLibrary,
   incognito,
   onToggleIncognito,
   activeChatId,
@@ -151,8 +155,22 @@ export function SideNav({
             active
             onClick={onClose}
           />
-          <NavItem Icon={FolderIcon} label="Projects" onClick={onClose} />
-          <NavItem Icon={LibraryNavIcon} label="Library" onClick={onClose} />
+          <NavItem
+            Icon={FolderIcon}
+            label="Projects"
+            onClick={() => {
+              onClose();
+              onOpenProjects();
+            }}
+          />
+          <NavItem
+            Icon={LibraryNavIcon}
+            label="Library"
+            onClick={() => {
+              onClose();
+              onOpenLibrary();
+            }}
+          />
         </nav>
 
         <div className="mx-4 my-3 border-t border-base-border" />

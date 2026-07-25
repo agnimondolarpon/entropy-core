@@ -39,6 +39,7 @@ export async function GET(
       title: chat.title,
       starred: chat.starred,
       shared: Boolean(chat.shareId),
+      projectId: chat.projectId?.toString() ?? null,
     },
     messages: messages.map((m) => ({
       id: m._id.toString(),

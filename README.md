@@ -7,12 +7,15 @@ This project is being built in stages. Each stage is a working, deployable
 milestone — check the commit history / project notes for what's landed so
 far.
 
-**Current stage: Step 9 — PDF/.docx attachments.**
-Attach a PDF or .docx via **+ → Add file** and its text is extracted
-server-side (`/api/extract-document`, using `pdf-parse` / `mammoth`)
-and shown as a removable chip while processing. Only the extracted
-plain text is ever stored or sent to Groq — the original file itself
-is never uploaded to storage or kept anywhere after extraction.
+**Current stage: Step 10 — Projects, Library, and public share pages.**
+**Projects** (side nav → Projects) supports full CRUD: create, rename,
+delete (unassigning its chats rather than deleting them), and adding
+chats to a project via the overflow menu's "Add to project." **Library**
+(side nav → Library) aggregates every document you've attached across
+all chats into one browsable list, each linking back to its source
+conversation. **Share links** generated from the overflow menu now
+resolve to a real public, no-login-required page at `/share/<id>`
+instead of 404ing.
 
 ## Setup (Termux or any local machine)
 
@@ -344,6 +347,47 @@ sorting ascending then limiting, which returns the OLDEST 20 messages
 in any conversation longer than 20 turns rather than the most recent
 20 — backwards from what "recent context" should mean. Now sorts
 descending, limits, then reverses back to chronological order.
+
+### Trying Projects, Library, and share pages (Step 10)
+
+- Side nav → **Projects** → tap + to create one, give it a name.
+- Send a message to start any chat, then tap the overflow menu (\u22ee) →
+  **Add to project** → pick the project you just created. Go back to
+  Projects and open it — the chat should be listed there.
+- From the project detail page, tap the chat to reopen it in the main
+  chat view.
+- Project detail page's own overflow menu (top-right \u22ee) lets you
+  **Rename** or **Delete** the project. Deleting only removes the
+  project folder — the chats inside it move back to your regular
+  Recents list rather than being deleted.
+- Side nav → **Library** — any PDF/.docx you've attached to any chat
+  (from Step 9 onward) should show up here, each one linking back to
+  the conversation it came from.
+- Generate a share link (overflow menu → Share) from Step 6, then
+  actually **open that link** — it should now render a real read-only
+  view of the conversation (with formatted markdown and image/document
+  attachments, matching the main chat's look) instead of the 404 it
+  gave before this step. Try it in a private/incognito browser tab to
+  confirm it truly doesn't require being signed in.
+- **What's intentionally simple:** creating a new project from inside
+  the "Add to project" picker uses a plain browser `prompt()` dialog
+  rather than a styled in-app modal — functional, but visually
+  inconsistent with the rest of the app. Worth a follow-up polish pass
+  if it bothers you; flagging it here rather than pretending it's not
+  a shortcut.
+
+**Two bugs caught and fixed while building this step, before you ever
+saw them:** first, the Project detail and Share pages initially used
+React 19's `use()` hook to unwrap the dynamic route's `params` Promise
+— this project runs React 18.3.1 (see `package.json`), where `use()`
+doesn't exist, so both pages would have crashed immediately. Rewritten
+to resolve `params` the React-18-compatible way (awaited in a
+`useEffect`, stored in state). Second, several new pages used
+`\u2026`-style unicode escapes directly inside JSX text (e.g.
+`<p>Loading\u2026</p>`) — these only get interpreted inside an actual
+JavaScript string literal; as bare JSX text they'd have rendered as the
+literal six characters `\u2026` instead of an ellipsis. Fixed by using
+the real character directly (`…`) everywhere it appeared in JSX text.
 
 ## Deploying to Vercel
 
