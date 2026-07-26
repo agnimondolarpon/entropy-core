@@ -27,6 +27,7 @@ const AttachmentSchema = new Schema<IAttachment>(
 );
 
 export interface IMessage {
+  _id: mongoose.Types.ObjectId;
   chatId: mongoose.Types.ObjectId; // ref: Chat
   role: 'user' | 'assistant';
   content: string;

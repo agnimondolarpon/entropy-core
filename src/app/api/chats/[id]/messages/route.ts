@@ -42,7 +42,7 @@ export async function GET(
       projectId: chat.projectId?.toString() ?? null,
     },
     messages: messages.map((m) => ({
-      id: m._id.toString(),
+      id: String(m._id),
       role: m.role,
       content: m.content,
       images: (m.attachments ?? [])

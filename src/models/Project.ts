@@ -1,6 +1,7 @@
 import mongoose, { Schema, models, model } from 'mongoose';
 
 export interface IProject {
+  _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId; // ref: User
   name: string;
   description?: string;

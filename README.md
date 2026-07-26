@@ -447,6 +447,29 @@ pattern — all of them use the result inline in a `.map()` rather than
 passing it to a separately-typed function, so this appears to have
 been the only place the bug existed.
 
+**Seventh follow-up fix:** the very next Vercel build attempt hit a
+second, related but distinct type error — `m._id` was typed
+`unknown` in `/api/chats/[id]/messages/route.ts`, on a `.lean()`
+array result this time (not a raw document passed to a separately-
+typed function, which is what the sixth fix addressed). Root cause:
+none of the four Mongoose model interfaces (`IMessage`, `IChat`,
+`IProject`, `IUser`) declared an `_id` field, even though Mongoose adds
+one to every document at runtime — without it in the TypeScript
+interface, `_id`'s inferred type on `.lean()` array results can
+weaken to `unknown` in some Mongoose/TypeScript version combinations.
+All four interfaces now explicitly declare `_id: mongoose.Types.ObjectId`.
+The specific failing line also got a small extra safety net
+(`String(m._id)` instead of `m._id.toString()` — `String()` accepts
+`unknown` without complaint, `.toString()` doesn't) in case the model-
+level fix alone isn't sufficient in every environment. Full honesty:
+without a working local `next build` in this project's sandbox to
+verify against, there's some chance a third call site surfaces the
+same `unknown`-`_id` issue on the next deploy attempt — the model-level
+fix should prevent it going forward, but every existing `._id.toString()`
+call wasn't individually rewritten defensively, since most of them use
+`.select()` before `.lean()` and hadn't failed the build, so rewriting
+untested working code carried its own risk.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.

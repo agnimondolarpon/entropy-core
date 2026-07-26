@@ -1,6 +1,7 @@
 import mongoose, { Schema, models, model } from 'mongoose';
 
 export interface IUser {
+  _id: mongoose.Types.ObjectId;
   clerkId: string; // Clerk's user.id — the single source of truth for identity
   accentColor: string; // hex value, one of the 6 spec swatches (default: Signal Amber)
   fontStyle: 'default' | 'serif' | 'monospace' | 'dyslexic'; // Settings → Appearance → font style

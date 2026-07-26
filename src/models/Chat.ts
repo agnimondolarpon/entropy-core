@@ -1,6 +1,7 @@
 import mongoose, { Schema, models, model } from 'mongoose';
 
 export interface IChat {
+  _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId; // ref: User
   projectId?: mongoose.Types.ObjectId | null; // ref: Project — "Add to project"
   title: string; // auto-generated from first message, or renamed by user
