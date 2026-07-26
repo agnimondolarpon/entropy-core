@@ -3,7 +3,7 @@ import { auth } from '@clerk/nextjs/server';
 import { connectDB } from '@/lib/db';
 import { User } from '@/models/User';
 import { Chat } from '@/models/Chat';
-import { Message } from '@/models/Message';
+import { Message, type IAttachment } from '@/models/Message';
 
 export async function GET(
   _req: NextRequest,
@@ -46,11 +46,11 @@ export async function GET(
       role: m.role,
       content: m.content,
       images: (m.attachments ?? [])
-        .filter((a) => a.type === 'image' && a.dataUrl)
-        .map((a) => a.dataUrl),
+        .filter((a: IAttachment) => a.type === 'image' && a.dataUrl)
+        .map((a: IAttachment) => a.dataUrl),
       documents: (m.attachments ?? [])
-        .filter((a) => a.type === 'document')
-        .map((a) => a.fileName),
+        .filter((a: IAttachment) => a.type === 'document')
+        .map((a: IAttachment) => a.fileName),
     })),
   });
 }

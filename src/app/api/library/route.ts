@@ -3,7 +3,7 @@ import { auth } from '@clerk/nextjs/server';
 import { connectDB } from '@/lib/db';
 import { User } from '@/models/User';
 import { Chat } from '@/models/Chat';
-import { Message } from '@/models/Message';
+import { Message, type IAttachment } from '@/models/Message';
 
 // The Library is not a separate collection — documents already live as
 // attachments on individual Message documents (Step 9). Rather than
@@ -41,8 +41,8 @@ export async function GET() {
 
   const documents = messagesWithDocs.flatMap((m) =>
     (m.attachments ?? [])
-      .filter((a) => a.type === 'document')
-      .map((a) => ({
+      .filter((a: IAttachment) => a.type === 'document')
+      .map((a: IAttachment) => ({
         fileName: a.fileName,
         chatId: m.chatId.toString(),
         chatTitle: chatTitleById.get(m.chatId.toString()) ?? 'Untitled chat',

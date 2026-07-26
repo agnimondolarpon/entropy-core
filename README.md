@@ -470,6 +470,30 @@ call wasn't individually rewritten defensively, since most of them use
 `.select()` before `.lean()` and hadn't failed the build, so rewriting
 untested working code carried its own risk.
 
+**Eighth follow-up fix:** as anticipated in the note above, the next
+build hit a third error — `Parameter 'a' implicitly has an 'any' type`
+in the same file, on `.filter((a) => a.type === 'image' ...)`. Same
+underlying cause as the `_id` issue: `m.attachments` (a nested
+subdocument array) loses precise type information through `.lean()`,
+so callback parameters inferred from it fall back to `any`, which
+strict mode's `noImplicitAny` rejects at build time. This time, rather
+than fixing one call site and waiting for the next build to reveal the
+next one, every `.filter((a) => ...)` / `.map((a) => ...)` over
+`.attachments` across the whole codebase was searched for and checked:
+`/api/chats/[id]/messages`, `/api/library`, and `/api/share/[shareId]`
+all had the same unannotated pattern and now explicitly type the
+callback parameter as `IAttachment`. Two other places matched the
+search but turned out not to need changes after checking their actual
+parameter types: `page.tsx`'s attachment handling operates on
+`PendingAttachment[]`, a plain (non-Mongoose) interface with no weak-
+inference problem; and `/api/chat/route.ts`'s two functions both
+declare `attachments: IAttachment[]` directly as an explicit function
+parameter rather than inferring it from a `.lean()` result, which is
+also unaffected. Whether this is now truly the last one can't be
+guaranteed without a working local build to test against, but the
+search this time was exhaustive rather than reactive to a single
+reported line.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.
