@@ -546,6 +546,30 @@ the object syntax (`.select({ field: 1 })`) and verify with a real
 `next build` before considering it safe** — the string syntax is what
 caused this whole chain.
 
+**Eleventh follow-up fix:** removing `.select()` everywhere fixed the
+`unknown`/`any` type errors, but a real local `pnpm run build` (run
+for the first time in this project, rather than relying on Vercel's
+build logs one attempt at a time) surfaced one more: `Property '_id'
+does not exist on type '(... & Required<{ _id: unknown; }>)[] |
+(...)'`. The `[]` in that union is the tell — TypeScript had inferred
+that `Chat.findOne({ shareId }).lean()` might return an **array**,
+even though `findOne()` (unlike `find()`) can only ever return a single
+document or `null`. That spurious array possibility is why the
+`if (!chat)` null-check right after it wasn't narrowing `chat` down to
+a plain object afterward — narrowing removes `null`/`undefined` from a
+union, not an unrelated array variant. Fixed with an explicit generic,
+`Chat.findOne<IChat>({ shareId })`, which tells TypeScript definitively
+what shape to expect instead of leaving it to infer (incorrectly) from
+context. Checked every other `.findOne()` call in the codebase for the
+same risk — this was the only one paired with `.lean()`; all the
+others operate on the full Mongoose document (needed since they later
+call `.save()` to persist edits), which doesn't hit this issue.
+**Going forward, running `pnpm run build` locally before pushing is
+the faster way to catch this whole category of error** — it surfaces
+in seconds to minutes locally versus a full commit-push-wait-for-
+Vercel round trip per attempt, which is how this chain of ten fixes
+took as long as it did.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.

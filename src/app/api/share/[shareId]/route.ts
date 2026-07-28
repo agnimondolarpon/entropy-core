@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
-import { Chat } from '@/models/Chat';
+import { Chat, type IChat } from '@/models/Chat';
 import { Message, type IAttachment } from '@/models/Message';
 
 // Deliberately public — no auth() call here at all. This is the one
@@ -18,7 +18,12 @@ export async function GET(
 
   await connectDB();
 
-  const chat = await Chat.findOne({ shareId }).lean();
+  // Explicit generic on findOne() rather than letting it infer — without
+  // this, chat's type included an array variant that findOne() should
+  // never actually produce, which meant the `if (!chat)` null-check below
+  // wasn't narrowing chat down to a single object afterward, and
+  // chat._id kept failing to typecheck even after the check.
+  const chat = await Chat.findOne<IChat>({ shareId }).lean();
   if (!chat) {
     return NextResponse.json({ error: 'This link is invalid or has expired.' }, { status: 404 });
   }
