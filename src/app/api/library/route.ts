@@ -28,7 +28,7 @@ export async function GET() {
 
   const userChatIds = await Chat.find({ userId: user._id }).select('_id title').lean();
   const chatTitleById = new Map(
-    userChatIds.map((c) => [c._id.toString(), c.title])
+    userChatIds.map((c) => [String(c._id), c.title])
   );
 
   const messagesWithDocs = await Message.find({
@@ -44,8 +44,8 @@ export async function GET() {
       .filter((a: IAttachment) => a.type === 'document')
       .map((a: IAttachment) => ({
         fileName: a.fileName,
-        chatId: m.chatId.toString(),
-        chatTitle: chatTitleById.get(m.chatId.toString()) ?? 'Untitled chat',
+        chatId: String(m.chatId),
+        chatTitle: chatTitleById.get(String(m.chatId)) ?? 'Untitled chat',
         attachedAt: m.createdAt,
       }))
   );

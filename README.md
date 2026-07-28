@@ -494,6 +494,29 @@ guaranteed without a working local build to test against, but the
 search this time was exhaustive rather than reactive to a single
 reported line.
 
+**Ninth follow-up fix:** the next build still failed — same `unknown`
+type issue as the sixth fix, but in yet another file
+(`/api/chats/route.ts` this time) on `c._id.toString()`. The eighth
+fix's "exhaustive search" checked for unannotated `.filter()`/`.map()`
+callbacks over `.attachments`, but that search didn't cover the
+broader `.toString()` pattern on `._id` / `.projectId` / `.chatId`
+that the sixth fix had only partially addressed — it turned out
+`.select()` before `.lean()` does **not** reliably preserve strong
+typing on `_id` the way earlier fixes assumed, so leaving some
+`.toString()` calls "as probably fine" was the mistake. This time
+every single `.toString()` call in the codebase was found (16
+occurrences across 7 files: `chats`, `projects`, `projects/[id]`,
+`chats/[id]`, `chats/[id]/messages`, `library`, `shared-links`, `chat`)
+and replaced with `String(...)`, with no exceptions carved out this
+time — including ones on non-`.lean()` document instances that were
+probably never at risk, since the cost of an unnecessary `String()` is
+zero and the cost of guessing wrong again is another failed deploy.
+`String()` accepts `unknown` without complaint; `.toString()` requires
+TypeScript to already be sure the value has that method, which is
+precisely what breaks under `.lean()`'s weaker inference. If a mongoose
+`.lean()` value's ID or ObjectId ever needs stringifying anywhere in
+this codebase going forward, use `String(x)`, not `x.toString()`.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.

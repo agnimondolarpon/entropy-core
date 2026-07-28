@@ -38,12 +38,12 @@ export async function GET(
 
   return NextResponse.json({
     project: {
-      id: project._id.toString(),
+      id: String(project._id),
       name: project.name,
       description: project.description ?? null,
     },
     chats: chats.map((c) => ({
-      id: c._id.toString(),
+      id: String(c._id),
       title: c.title,
       starred: c.starred,
       updatedAt: c.updatedAt,
@@ -88,7 +88,7 @@ export async function PATCH(
   await project.save();
 
   return NextResponse.json({
-    id: project._id.toString(),
+    id: String(project._id),
     name: project.name,
     description: project.description ?? null,
   });

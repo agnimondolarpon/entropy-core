@@ -25,7 +25,7 @@ export async function GET() {
 
   return NextResponse.json({
     links: shared.map((c) => ({
-      chatId: c._id.toString(),
+      chatId: String(c._id),
       title: c.title,
       shareId: c.shareId,
       updatedAt: c.updatedAt,

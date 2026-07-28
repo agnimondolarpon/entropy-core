@@ -29,10 +29,10 @@ export async function GET() {
 
   return NextResponse.json({
     chats: chats.map((c) => ({
-      id: c._id.toString(),
+      id: String(c._id),
       title: c.title,
       starred: c.starred,
-      projectId: c.projectId?.toString() ?? null,
+      projectId: c.projectId ? String(c.projectId) : null,
       shared: Boolean(c.shareId),
       updatedAt: c.updatedAt,
     })),

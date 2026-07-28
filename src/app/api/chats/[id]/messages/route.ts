@@ -35,11 +35,11 @@ export async function GET(
 
   return NextResponse.json({
     chat: {
-      id: chat._id.toString(),
+      id: String(chat._id),
       title: chat.title,
       starred: chat.starred,
       shared: Boolean(chat.shareId),
-      projectId: chat.projectId?.toString() ?? null,
+      projectId: chat.projectId ? String(chat.projectId) : null,
     },
     messages: messages.map((m) => ({
       id: String(m._id),

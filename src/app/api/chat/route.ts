@@ -283,7 +283,7 @@ export async function POST(req: NextRequest) {
   await chat.save();
 
   return NextResponse.json({
-    chatId: chat._id.toString(),
+    chatId: String(chat._id),
     title: chat.title,
     incognito: false,
     reply: reply.content,

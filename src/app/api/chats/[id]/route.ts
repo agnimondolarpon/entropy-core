@@ -78,10 +78,10 @@ export async function PATCH(
   await chat.save();
 
   return NextResponse.json({
-    id: chat._id.toString(),
+    id: String(chat._id),
     title: chat.title,
     starred: chat.starred,
-    projectId: chat.projectId?.toString() ?? null,
+    projectId: chat.projectId ? String(chat.projectId) : null,
   });
 }
 

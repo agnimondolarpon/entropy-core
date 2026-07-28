@@ -28,14 +28,14 @@ export async function GET() {
     { $match: { userId: user._id, projectId: { $ne: null } } },
     { $group: { _id: '$projectId', count: { $sum: 1 } } },
   ]);
-  const countMap = new Map(counts.map((c) => [c._id.toString(), c.count]));
+  const countMap = new Map(counts.map((c) => [String(c._id), c.count]));
 
   return NextResponse.json({
     projects: projects.map((p) => ({
-      id: p._id.toString(),
+      id: String(p._id),
       name: p.name,
       description: p.description ?? null,
-      chatCount: countMap.get(p._id.toString()) ?? 0,
+      chatCount: countMap.get(String(p._id)) ?? 0,
       updatedAt: p.updatedAt,
     })),
   });
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
   });
 
   return NextResponse.json({
-    id: project._id.toString(),
+    id: String(project._id),
     name: project.name,
     description: project.description ?? null,
     chatCount: 0,
