@@ -18,14 +18,13 @@ export async function GET(
 
   await connectDB();
 
-  const chat = await Chat.findOne({ shareId }).select('_id title').lean();
+  const chat = await Chat.findOne({ shareId }).lean();
   if (!chat) {
     return NextResponse.json({ error: 'This link is invalid or has expired.' }, { status: 404 });
   }
 
   const messages = await Message.find({ chatId: chat._id })
     .sort({ createdAt: 1 })
-    .select('role content attachments')
     .lean();
 
   return NextResponse.json({

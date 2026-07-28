@@ -24,7 +24,6 @@ export async function GET() {
 
   const chats = await Chat.find({ userId: user._id })
     .sort({ updatedAt: -1 })
-    .select('_id title starred projectId shareId updatedAt createdAt')
     .lean();
 
   return NextResponse.json({

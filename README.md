@@ -517,6 +517,35 @@ precisely what breaks under `.lean()`'s weaker inference. If a mongoose
 `.lean()` value's ID or ObjectId ever needs stringifying anywhere in
 this codebase going forward, use `String(x)`, not `x.toString()`.
 
+**Tenth follow-up fix — the actual root cause of this entire chain:**
+the next build failed differently: `Property '_id' does not exist on
+type '(FlattenMaps<any> & Required<{...`, in
+`/api/share/[shareId]/route.ts`. Not `unknown` this time — TypeScript
+was now saying the field doesn't exist on the type at all. That's the
+clue that finally pointed at what all nine previous fixes had been
+dancing around: **string-based `.select('field names here')` calls do
+not reliably preserve accurate TypeScript types on `.lean()` results in
+this Mongoose/TypeScript version combination** — sometimes narrowing
+a field's type to `unknown`, sometimes dropping it from the type
+entirely, depending on exactly which fields were listed and in what
+order. Every fix from the sixth through the ninth was correctly fixing
+individual symptoms (`_id` typed `unknown`, `attachments` typed `any`)
+without addressing why they kept recurring in new places. This fix
+removes the actual cause: every `.select('...')` string-projection call
+in the codebase (8 occurrences across 6 files — `share/[shareId]`,
+`projects/[id]`, `chats`, `library` [×2], `shared-links`,
+`storage-info` [×2]) has been deleted, so every query now returns the
+full lean document instead of a partial, unreliably-typed projection.
+The bandwidth/memory cost of fetching a few extra small fields on
+Chat/Message documents (none of the removed projections were excluding
+anything as large as base64 image data) is not a meaningful concern at
+this app's scale, and is a trade worth making for a category of build
+failure that has now cost ten rounds of fixes to fully track down.
+**If `.select()` is ever reintroduced anywhere in this codebase, use
+the object syntax (`.select({ field: 1 })`) and verify with a real
+`next build` before considering it safe** — the string syntax is what
+caused this whole chain.
+
 ## Deploying to Vercel
 
 1. Push this repo to GitHub.

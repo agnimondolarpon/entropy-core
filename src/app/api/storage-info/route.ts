@@ -22,14 +22,12 @@ export async function GET() {
     return NextResponse.json({ chatCount: 0, messageCount: 0, approxBytes: 0 });
   }
 
-  const chatIds = await Chat.find({ userId: user._id }).select('_id').lean();
+  const chatIds = await Chat.find({ userId: user._id }).lean();
   const chatCount = chatIds.length;
 
   const messages = await Message.find({
     chatId: { $in: chatIds.map((c) => c._id) },
-  })
-    .select('content')
-    .lean();
+  }).lean();
 
   const messageCount = messages.length;
   // Rough estimate only (UTF-16 in-memory string length, not actual

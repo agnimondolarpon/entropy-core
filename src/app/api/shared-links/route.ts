@@ -19,9 +19,7 @@ export async function GET() {
   const shared = await Chat.find({
     userId: user._id,
     shareId: { $ne: null },
-  })
-    .select('_id title shareId updatedAt')
-    .lean();
+  }).lean();
 
   return NextResponse.json({
     links: shared.map((c) => ({

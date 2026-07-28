@@ -26,7 +26,7 @@ export async function GET() {
     return NextResponse.json({ documents: [] });
   }
 
-  const userChatIds = await Chat.find({ userId: user._id }).select('_id title').lean();
+  const userChatIds = await Chat.find({ userId: user._id }).lean();
   const chatTitleById = new Map(
     userChatIds.map((c) => [String(c._id), c.title])
   );
@@ -35,7 +35,6 @@ export async function GET() {
     chatId: { $in: userChatIds.map((c) => c._id) },
     'attachments.type': 'document',
   })
-    .select('chatId attachments createdAt')
     .sort({ createdAt: -1 })
     .lean();
 
